@@ -1,4 +1,4 @@
-# FERRO / Magnetic grains
+# FERRO / Dry iron filings
 
 [Play on Open Web Arcade](https://ferro.openwebarcade.com/) · [Listing](https://openwebarcade.com/games/ferro) · [Concept studies](concepts/)
 
@@ -14,7 +14,7 @@ Download [dist/index.html](dist/index.html) using GitHub’s raw file download a
 
 ## A first experiment
 
-Wait about four seconds for the shoe to rise. Press Space to cut power. Let the grains fall. Drag down to a target gap near 4.5 mm in the deep bed or 3.2 mm in the thin bed, switch the field on, then slowly drag up and sideways. See which bridges hold. Reset repeats the initial lift. Moving too far from a settled sample may leave it out of reach.
+Drag the magnet sideways to pull filings along the underside. Press Space to cut power. Let the grains fall. Drag down to a target gap near 3 mm in the deep bed or 2.1 mm in the thin bed, switch the field on, then slowly drag up and sideways. See which bridges hold. Reset repeats the initial lift. Moving too far from a settled sample may leave it out of reach.
 
 - Field sets normalized excitation. Values above 100% overdrive the nominal setting. The on/off switch gates this value.
 - Target gap is the requested height above the flat tray floor. The actuator has a limited slew rate. It starts close to the sample on reset.
@@ -24,15 +24,19 @@ Wait about four seconds for the shoe to rise. Press Space to cut power. Let the 
 
 ## Model and limits
 
-One spatial unit represents 0.64 mm. Acceleration is 1,250 units/s² downward (0.8 m/s²). The semi-implicit Euler update uses 0.32 ms per step at a target 480 steps per wall second, about 0.154× physical speed. Up to 16 substeps run per frame. This is a live slow-motion microscope. The FPS meter measures displayed animation callbacks, not physical time.
+The field comes from [Magpylib](https://magpylib.readthedocs.io/en/stable/_pages/user_guide/guide_start_02_fundamentals.html). Run `uv run --with magpylib==5.2.3 python physics/field.py` to regenerate the checked-in table. Normal builds require only Node. The reference geometry approximates a controllable pole array with 15 long rectangular magnets of alternating polarization (21 mT at 100% excitation). A 0.75 mm plate separates the pole faces from the filings. Excitation scales the entire imposed field.
 
-Every step rebuilds linked cell lists via atomic exchange, then reads a frozen state and writes the next state to a separate buffer. Grain centers interact with neighbors out to 2.4 units. The shoe supplies a uniform bias, the local approximation of a pole above the domain, and a spatial harmonic decaying into the gap. A normalized saturating moment aligns with the applied field. The external force uses the field Jacobian contracted with that moment. Pair forces use the aligned dipole law with contact softening and a smooth cutoff. Head-to-tail grains attract, side-by-side grains repel. Contacts use damped normal springs and slip resistance limited by normal load. No scripted chains, bonding constraints, or air drag.
+The GPU samples a 0.25 mm midplane grid of Bx, By and their x derivatives. The other derivatives follow from curl-free and divergence-free conditions in the long-bar approximation. The generator checks interpolation at 4,000 seeded positions against direct 3D calculations near the outer edge of the cell. RMS component differences for B and the stored derivatives were 0.00077 mT and 0.00105 T/m. This measures lookup accuracy for this geometry. Real material response still needs experimental calibration.
 
-This is a qualitative model. Excitation, contact stiffness, effective equal masses and magnetic coefficients are tuned, not calibrated to a measured alloy. No self-consistent induction, hysteresis, rolling torque or granular fracture. Side walls confine the sample. Velocity and wall penetration are limited for stability. Rendered angular chips use spherical contact proxies and fixed facet orientations. Lighting uses a directional grain shadow map, procedural reflections and depth-of-field filtering. The shoe is a simplified moving boundary. The lab is not an engineering prediction of lift or traction.
+Each filing has a rotating long axis and anisotropic induced magnetization M. In SI units the applied acceleration is (∇B)ᵀ M / ρ and torque per volume is M × B. The simulation uses iron density 7,870 kg/m³ and effective susceptibilities 6.7 along and 2.3 across the axis. Nearby dipoles attract end to end and repel side by side. A single lagged estimate of neighbor induction in the sample plane is limited to 25% of the imposed field. It vanishes at power cut. The model omits remanence, saturation, eddy currents and full magnetic feedback.
+
+Each step bins filings into 3D cells and integrates a separate output buffer. The capsule contact solver includes lever arms, normal damping, friction against moving surfaces and contact-only resistance to tumbling. Rotation about the long axis is omitted. The equal-mass approximation uses 0.185 simulation units cubed per filing. The short-range dipole law is softened inside one unit and tapers to zero by 1.65 units. Penetration and speeds are bounded for stability. There is no aerodynamic drag.
+
+One unit is 0.64 mm. Gravity is 0.8 m/s² downward. The integrator targets real time with a fixed step of 1/2600 second and up to 80 steps per frame. On slower hardware simulated time falls behind wall time. The header reports the actual ratio. Render quality stays fixed.
 
 ## Rebuild and verify
 
-With Node.js 22 or later run `node build.mjs` to regenerate dist/index.html from src. Native WebGPU and WGSL, no runtime packages. For the optional readback smoke test, run `npm ci`, then `npm test` with Google Chrome installed. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the deep bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. The smoke test does not validate material constants.
+With Node.js 22 or later run `node build.mjs` to regenerate dist/index.html from src. Native WebGPU and WGSL, no runtime packages. For the optional readback smoke test, run `npm ci`, then `npm test` with Google Chrome installed. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the deep bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
 
 ## Credits and license
 

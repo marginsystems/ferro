@@ -1,3 +1,4 @@
+const fieldTable='FIELD_BASE64'
 const shader = `/*WGSL*/`
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'), field=$('field'), gap=$('gap'), focus=$('focus')
@@ -14,7 +15,7 @@ function labels(){
 }
 $('power').onclick=()=>{active=!active;labels()}
 $('pause').onclick=()=>{paused=!paused;labels()}
-$('reset').onclick=()=>{active=restart=true;paused=false;x=0;zoom=1;field.value=90;gap.value=17;focus.value=6;labels()}
+$('reset').onclick=()=>{active=restart=true;paused=false;x=0;zoom=1;field.value=90;gap.value=8;focus.value=6;labels()}
 document.addEventListener("pointerup",e=>{if(e.target.matches("button"))e.target.blur()});document.oninput=labels;labels()
 document.onkeydown=e=>{
  if(e.key===" "&&!e.target.matches("button:focus-visible")){e.preventDefault();if(!e.repeat)$('power').click()}
@@ -23,7 +24,7 @@ document.onkeydown=e=>{
 canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
 canvas.onpointermove=e=>{
  if(!canvas.hasPointerCapture(e.pointerId))return
- const s=35/zoom/innerHeight
+ const s=19/zoom/innerHeight
  x=Math.max(-20,Math.min(20,x+e.movementX*s))
  gap.value=Number(gap.value)-e.movementY*s;labels()
 }
@@ -34,7 +35,10 @@ function randomSource(){
 function seed(){
  const r=randomSource(),data=[]
  for(let y=0;y<(dense?7:5);y++)for(let z=0;z<(dense?19:3);z++)for(let i=0;i<69;i++){
- data.push(i*1.03-35+r()*.07,.54+y*1.04+r()*.05,z*1.03-(dense?9.3:1.05)+r()*.09,.372+r()*.14,0,0,0,0)
+ const angle=r()*Math.PI*2, tilt=r()-.5
+ const length=.22+r()*.265, radius=Math.sqrt(.185/(Math.PI*(2*length+.32)))
+ data.push(i*1.03-35+r()*.07,.54+y*1.04+r()*.05,z*1.03-(dense?9.3:1.05)+r()*.09,radius,0,0,0,0,
+ Math.cos(angle)*Math.cos(tilt),Math.sin(tilt),Math.sin(angle)*Math.cos(tilt),length,0,0,0,0)
  }
  return new Float32Array(data)
 }
@@ -42,22 +46,28 @@ function geometry(){
  const verts=[],r=randomSource()
  const norm=a=>a.map(x=>x/Math.hypot(...a))
  const sub=(a,b)=>a.map((x,i)=>x-b[i])
- const mid=(a,b)=>norm(a.map((x,i)=>x+b[i]))
+
  function tri(a,b,c,k=0){
  const [x,y,z]=sub(b,a),[l,m,n]=sub(c,a)
  let normal=norm([y*n-z*m,z*l-x*n,x*m-y*l])
  if(!k&&normal.reduce((s,v,i)=>s+a[i]*v,0)<0)normal=normal.map(v=>-v)
  for(const p of [a,b,c])verts.push(...p,...normal.map((v,i)=>k?v:.92*v+.08*p[i]),k)
  }
- function split(a,b,c,d){
- if(!d){
- const chip=p=>p.map(v=>v*(.954+.13*Math.sin(p[0]*39+p[1]*41+p[2]*73)))
- tri(chip(a),chip(b),chip(c));return
+ // Broken wedge ends and uneven longitudinal ridges, in local coordinates.
+ const ring=(x,width)=>Array.from({length:7},(_,i)=>{
+ const a=(i+.29*r())*Math.PI*2/7
+ return [x+.18*(r()-.5),Math.cos(a)*width*(.73+.38*r()),Math.sin(a)*width*(.73+.38*r())]
+ })
+ const bands=[ring(-.91,.36),ring(-.52,1),ring(.37,.98),ring(.83,.52)]
+ for(let i=0;i<7;i++){
+ const j=(i+1)%7
+ for(let k=1;k<bands.length;k++){
+ const a=bands[k-1],b=bands[k]
+ tri(a[i],a[j],b[i]);tri(b[i],b[j],a[j])
  }
- const u=mid(a,b),v=mid(b,c),w=mid(c,a)
- for(const t of [[a,u,w],[b,v,u],[c,w,v],[u,v,w]])split(...t,d-1)
+ tri([-1,.11,.15],bands[0][i],bands[0][j])
+ tri([1,-.2,.12],bands[3][i],bands[3][j])
  }
- for(const i of [-1,1])for(const j of [-1,1])for(const k of [-1,1])split([i,0,0],[0,j,0],[0,0,k],2)
  const ball=verts.length/7
  function box(lo,hi,k){
  for(let i=0;i<3;i++)for(let s=0;s<2;s++){
@@ -82,7 +92,7 @@ function geometry(){
  return {ball,start,data:new Float32Array(verts)}
 }
 async function run(){
- if(dense)gap.min=7;
+ gap.min=dense?4.6:3.2
  const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
  if(!adapter)throw Error('WebGPU unavailable. Open in desktop Chrome with hardware acceleration enabled.')
  const d=await adapter.requestDevice(),q=d.queue
@@ -94,15 +104,20 @@ async function run(){
  if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'))
  const U=GPUBufferUsage,T=GPUTextureUsage
  function buffer(size,usage){return d.createBuffer({size,usage:usage|U.COPY_DST})}
- const init=seed(),count=init.length/8,uni=buffer(48,U.UNIFORM)
+ const init=seed(),count=init.length/16,uni=buffer(48,U.UNIFORM)
  const g=[0,1].map(()=>buffer(init.byteLength,U.STORAGE|U.COPY_SRC))
- const heads=buffer(36*16*14*4,U.STORAGE),links=buffer(count*4,U.STORAGE)
+ const heads=buffer(52*22*18*4,U.STORAGE),links=buffer(count*4,U.STORAGE)
  const {ball,start,data}=geometry(),mesh=buffer(data.byteLength,U.VERTEX);q.writeBuffer(mesh,0,data)
- const tex=(width,height,format,sampleCount=1)=>d.createTexture({sampleCount,size:[width,height],format,usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING})
+ const tex=(width,height,format,sampleCount=1)=>d.createTexture({sampleCount,size:[width,height],format,usage:T.COPY_DST|T.RENDER_ATTACHMENT|T.TEXTURE_BINDING})
  const sm=tex(4096,4096,'depth32float').createView()
+ const map=tex(289,73,'rgba16float')
+ q.writeTexture({texture:map},Uint8Array.from(atob(fieldTable),v=>v.charCodeAt(0)),{bytesPerRow:289*8},[289,73])
  const bindings=[uni,g[0],g[1],heads,links,sm,d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'}),null,d.createSampler({minFilter:'linear',magFilter:'linear'})]
- function group(pipe,ids){
- return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding<5?{buffer:bindings[binding]}:bindings[binding]}))})
+ bindings.push(map.createView(),d.createSampler({minFilter:'linear',magFilter:'linear'}),buffer(count*48,U.STORAGE))
+ const limit=80, stride=Math.max(256,d.limits.minUniformBufferOffsetAlignment), params=buffer(limit*stride,U.UNIFORM)
+ const values=new Float32Array(limit*stride/4)
+ function group(pipe,ids,step=-1){
+ return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0&&step>=0?{buffer:params,offset:stride*step,size:48}:binding<5||binding===11?{buffer:bindings[binding]}:bindings[binding]}))})
  }
  const compute=entryPoint=>d.createComputePipeline({layout:'auto',compute:{module,entryPoint}})
  const bin=compute('bin'),solve=compute('solve')
@@ -114,15 +129,17 @@ async function run(){
  }
  const shadow=render('depth'),scene=render('camera','shade','rgba16float'),film=render('screen','film',format)
  const sceneGroup=group(scene,[0,1,5,6]),shadowGroup=group(shadow,[0,1])
- const steps=[0,1].map(i=>{
+ const steps=Array.from({length:limit},(_,step)=>{
+ const i=step%2
  bindings[1]=g[i];bindings[2]=g[1-i]
- return [group(bin,[1,3,4]),group(solve,[0,1,2,3,4])]
+ return [group(bin,[0,1,3,4,9,10,11],step),group(solve,[0,1,2,3,4,11],step)]
  })
- let targets=[],post,prev=performance.now(),since=prev,frames=0,sx=0,sy=dense?8:5.5,carry=0
+ let elapsedTicks=0
+ let targets=[],post,prev=performance.now(),since=prev,frames=0,sx=0,sy=dense?7:5,carry=0
  const depthAttachment=view=>({view,depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1})
  const color=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[.002,.0017,.0015,-20]})
  function frame(now){
- const dt=Math.max(0,Math.min(1/30,(now-prev)/1000));prev=now
+ const dt=Math.max(0,Math.min(limit/2600,(now-prev)/1000));prev=now
  const scale=Math.min(devicePixelRatio,d.limits.maxTextureDimension2D/innerWidth,d.limits.maxTextureDimension2D/innerHeight)
  const w=Math.max(1,Math.floor(innerWidth*scale)),h=Math.max(1,Math.floor(innerHeight*scale))
  if(!post||canvas.width!==w||canvas.height!==h){
@@ -130,19 +147,28 @@ async function run(){
  targets=[tex(w,h,'rgba16float'),tex(w,h,'depth32float',4),tex(w,h,'rgba16float',4)]
  bindings[7]=targets[0].createView();post=group(film,[0,7,8])
  }
- if(restart){q.writeBuffer(g[0],0,init);restart=false;sx=0;sy=dense?8:5.5}
- carry+=paused?0:dt*480
- const n=Math.min(16,Math.floor(carry/2)*2);carry-=n
- const approach=(a,b)=>a+Math.max(-.045*n,Math.min(.045*n,b-a))
- const old=sx;sx=approach(sx,x);sy=Math.min(sy+.007*n,approach(sy,+gap.value))
- const height=Math.min(Math.max(25,sy+7),65*h/w)/zoom
- q.writeBuffer(uni,0,new Float32Array([sx,sy,active?field.value/100:0,n?(sx-old)/(n*.00032):0,height*w/h,height,+focus.value,sy*.5,w,h,dense?9.9:1.88,.00032]))
+ const initial=restart
+ if(restart){carry=0;q.writeBuffer(g[0],0,init);restart=false;sx=0;sy=dense?7:5}
+ carry+=paused?0:initial?2:dt*2600
+ const n=Math.min(limit,Math.floor(carry/2)*2);carry-=n
+ const approach=(a,b,max)=>a+Math.max(-max,Math.min(max,b-a))
+ const strength=active?field.value/100:0
+ const halfDepth=dense?9.9:1.88
+ const tick=1/2600
+ for(let i=0;i<n;i++){
+ const dx=approach(0,x-sx,.027),dy=approach(0,+gap.value-sy,.012)
+ sx+=dx;sy+=dy
+ values.set([sx,sy,strength,dx/tick,dy/tick,0,0,0,w,h,halfDepth,tick],i*stride/4)
+ }
+ if(n)q.writeBuffer(params,0,values,0,n*stride/4)
+ const height=Math.min(Math.max(14,sy+6),65*h/w)/zoom
+ q.writeBuffer(uni,0,new Float32Array([sx,sy,strength,0,height*w/h,height,+focus.value,sy*.5,w,h,halfDepth,tick]))
  const e=d.createCommandEncoder()
  for(let i=0;i<n;i++){
  e.clearBuffer(heads)
  const pass=e.beginComputePass()
  for(const [k,p] of [bin,solve].entries()){
- pass.setPipeline(p);pass.setBindGroup(0,steps[i%2][k]);pass.dispatchWorkgroups(Math.ceil(count/128))
+ pass.setPipeline(p);pass.setBindGroup(0,steps[i][k]);pass.dispatchWorkgroups(Math.ceil(count/128))
  }
  pass.end()
  }
@@ -156,8 +182,9 @@ async function run(){
  const pass=e.beginRenderPass({colorAttachments:[color(ctx.getCurrentTexture().createView())]})
  pass.setPipeline(film);pass.setBindGroup(0,post);pass.draw(3);pass.end()
  q.submit([e.finish()])
- frames++;if(now-since>700){$('stats').textContent=count.toLocaleString()+' grains   /   '+Math.round(frames*1000/(now-since))+' FPS';frames=0;since=now}
- requestAnimationFrame(frame)
+ elapsedTicks+=n;frames++;if(now-since>700){$('stats').textContent=count.toLocaleString()+' filings  /  '+(paused?'Paused':(elapsedTicks*tick*1000/(now-since)).toFixed(2)+'× time  /  '+Math.round(frames*1000/(now-since))+' FPS');elapsedTicks=0;frames=0;since=now}
+ // Keep one GPU frame in flight. In particular, never accumulate stale drag commands.
+ q.onSubmittedWorkDone().then(()=>requestAnimationFrame(frame),fail)
  }
  requestAnimationFrame(frame)
 }
