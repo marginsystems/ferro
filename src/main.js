@@ -3,9 +3,21 @@ const shader = `/*WGSL*/`
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'), field=$('field'), gap=$('gap'), focus=$('focus')
 const fail=e=>{console.error(e);$('error').textContent=String(e.message||e)}
-const dense=location.hash!=='#thin'
+const dense=!location.hash.includes('thin')
+let overhead=location.hash.includes('top')
+function view(top){
+ overhead=top
+ $('sideTab').setAttribute('aria-current',String(!top))
+ $('topTab').setAttribute('aria-current',String(top))
+ $('legend').hidden=!top
+ $('focus').value=top?Math.min(10,+gap.value/2).toFixed(1):6
+ $('focus').previousElementSibling.value=(focus.value*.64).toFixed(1)+' mm'
+}
+$('sideTab').onclick=e=>{e.preventDefault();view(false)}
+$('topTab').onclick=e=>{e.preventDefault();view(true)}
+view(overhead)
 $('sample').textContent=dense?'Deep bed':'Thin bed'
-$('sample').onclick=()=>{location.hash=dense?'thin':'deep';location.reload()}
+$('sample').onclick=()=>{location.hash=(dense?'thin':'deep')+(overhead?'-top':'');location.reload()}
 let active=true,paused=false,x=0,zoom=1,restart=true
 function labels(){
  for(const [el,label] of [[field,field.value+'%'],[gap,(gap.value*.64).toFixed(1)+' mm'],[focus,(focus.value*.64).toFixed(1)+' mm']])el.previousElementSibling.value=label
@@ -15,7 +27,7 @@ function labels(){
 }
 $('power').onclick=()=>{active=!active;labels()}
 $('pause').onclick=()=>{paused=!paused;labels()}
-$('reset').onclick=()=>{active=restart=true;paused=false;x=0;zoom=1;field.value=90;gap.value=8;focus.value=6;labels()}
+$('reset').onclick=()=>{active=restart=true;paused=false;x=0;zoom=1;field.value=90;gap.value=8;view(overhead);labels()}
 document.addEventListener("pointerup",e=>{if(e.target.matches("button"))e.target.blur()});document.oninput=labels;labels()
 document.onkeydown=e=>{
  if(e.key===" "&&!e.target.matches("button:focus-visible")){e.preventDefault();if(!e.repeat)$('power').click()}
@@ -106,18 +118,21 @@ async function run(){
  function buffer(size,usage){return d.createBuffer({size,usage:usage|U.COPY_DST})}
  const init=seed(),count=init.length/16,uni=buffer(48,U.UNIFORM)
  const g=[0,1].map(()=>buffer(init.byteLength,U.STORAGE|U.COPY_SRC))
- const heads=buffer(52*22*18*4,U.STORAGE),links=buffer(count*4,U.STORAGE)
+ const cells=52*22*18
+ const heads=buffer((cells+1)*4,U.STORAGE|U.COPY_SRC),links=buffer(count*12,U.STORAGE)
+ const activity=d.createBuffer({size:4,usage:U.COPY_DST|U.MAP_READ})
+ let resting=false,lastStrength=-1,dirty=true
  const {ball,start,data}=geometry(),mesh=buffer(data.byteLength,U.VERTEX);q.writeBuffer(mesh,0,data)
  const tex=(width,height,format,sampleCount=1)=>d.createTexture({sampleCount,size:[width,height],format,usage:T.COPY_DST|T.RENDER_ATTACHMENT|T.TEXTURE_BINDING})
  const sm=tex(4096,4096,'depth32float').createView()
  const map=tex(289,73,'rgba16float')
  q.writeTexture({texture:map},Uint8Array.from(atob(fieldTable),v=>v.charCodeAt(0)),{bytesPerRow:289*8},[289,73])
  const bindings=[uni,g[0],g[1],heads,links,sm,d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'}),null,d.createSampler({minFilter:'linear',magFilter:'linear'})]
- bindings.push(map.createView(),d.createSampler({minFilter:'linear',magFilter:'linear'}),buffer(count*48,U.STORAGE))
+ bindings.push(map.createView(),d.createSampler({minFilter:'linear',magFilter:'linear'}),buffer(count*48,U.STORAGE),buffer(count*32,U.STORAGE))
  const limit=80, stride=Math.max(256,d.limits.minUniformBufferOffsetAlignment), params=buffer(limit*stride,U.UNIFORM)
  const values=new Float32Array(limit*stride/4)
  function group(pipe,ids,step=-1){
- return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0&&step>=0?{buffer:params,offset:stride*step,size:48}:binding<5||binding===11?{buffer:bindings[binding]}:bindings[binding]}))})
+ return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0&&step>=0?{buffer:params,offset:stride*step,size:48}:binding<5||binding>=11?{buffer:bindings[binding]}:bindings[binding]}))})
  }
  const compute=entryPoint=>d.createComputePipeline({layout:'auto',compute:{module,entryPoint}})
  const bin=compute('bin'),solve=compute('solve')
@@ -132,9 +147,9 @@ async function run(){
  const steps=Array.from({length:limit},(_,step)=>{
  const i=step%2
  bindings[1]=g[i];bindings[2]=g[1-i]
- return [group(bin,[0,1,3,4,9,10,11],step),group(solve,[0,1,2,3,4,11],step)]
+ return [group(bin,[0,1,3,4,9,10,11],step),group(solve,[0,1,2,3,4,11,12],step)]
  })
- let elapsedTicks=0
+ let elapsedTicks=0,lastView=""
  let targets=[],post,prev=performance.now(),since=prev,frames=0,sx=0,sy=dense?7:5,carry=0
  const depthAttachment=view=>({view,depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1})
  const color=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[.002,.0017,.0015,-20]})
@@ -147,23 +162,29 @@ async function run(){
  targets=[tex(w,h,'rgba16float'),tex(w,h,'depth32float',4),tex(w,h,'rgba16float',4)]
  bindings[7]=targets[0].createView();post=group(film,[0,7,8])
  }
+ const strength=active?field.value/100:0
  const initial=restart
+ const wake=initial||strength!==lastStrength||sx!==x||sy!==+gap.value
+ if(wake){resting=false;dirty=true}
+ const lens=[w,h,overhead,zoom,focus.value,paused,resting].join(':')
+ if(!initial && (resting||paused) && lens===lastView){requestAnimationFrame(frame);return}
+ lastView=lens
  if(restart){carry=0;q.writeBuffer(g[0],0,init);restart=false;sx=0;sy=dense?7:5}
- carry+=paused?0:initial?2:dt*2600
+ carry+=paused||resting?0:initial?2:dt*2600
  const n=Math.min(limit,Math.floor(carry/2)*2);carry-=n
  const approach=(a,b,max)=>a+Math.max(-max,Math.min(max,b-a))
- const strength=active?field.value/100:0
  const halfDepth=dense?9.9:1.88
  const tick=1/2600
  for(let i=0;i<n;i++){
  const dx=approach(0,x-sx,.027),dy=approach(0,+gap.value-sy,.012)
  sx+=dx;sy+=dy
- values.set([sx,sy,strength,dx/tick,dy/tick,0,0,0,w,h,halfDepth,tick],i*stride/4)
+ values.set([sx,sy,strength,dx/tick,dy/tick,i%2,Number(dx!==0||dy!==0),Number(i===n-1),w,h,halfDepth,tick],i*stride/4)
  }
  if(n)q.writeBuffer(params,0,values,0,n*stride/4)
- const height=Math.min(Math.max(14,sy+6),65*h/w)/zoom
- q.writeBuffer(uni,0,new Float32Array([sx,sy,strength,0,height*w/h,height,+focus.value,sy*.5,w,h,halfDepth,tick]))
+ const height=Math.min(overhead?(dense?26:13):Math.max(14,sy+6),65*h/w)/zoom
+ q.writeBuffer(uni,0,new Float32Array([sx,sy,strength,Number(overhead),height*w/h,height,+focus.value,sy*.5,w,h,halfDepth,tick]))
  const e=d.createCommandEncoder()
+ if(n&&dirty){e.clearBuffer(links);e.clearBuffer(bindings[12]);dirty=false;lastStrength=strength}
  for(let i=0;i<n;i++){
  e.clearBuffer(heads)
  const pass=e.beginComputePass()
@@ -172,6 +193,7 @@ async function run(){
  }
  pass.end()
  }
+ if(n)e.copyBufferToBuffer(heads,cells*4,activity,0,4)
  function draw(pipe,bg,z,colors){
  const pass=e.beginRenderPass({colorAttachments:colors,depthStencilAttachment:depthAttachment(z)})
  pass.setPipeline(pipe);pass.setBindGroup(0,bg);pass.setVertexBuffer(0,mesh)
@@ -182,9 +204,14 @@ async function run(){
  const pass=e.beginRenderPass({colorAttachments:[color(ctx.getCurrentTexture().createView())]})
  pass.setPipeline(film);pass.setBindGroup(0,post);pass.draw(3);pass.end()
  q.submit([e.finish()])
- elapsedTicks+=n;frames++;if(now-since>700){$('stats').textContent=count.toLocaleString()+' filings  /  '+(paused?'Paused':(elapsedTicks*tick*1000/(now-since)).toFixed(2)+'× time  /  '+Math.round(frames*1000/(now-since))+' FPS');elapsedTicks=0;frames=0;since=now}
+ elapsedTicks+=n;frames++;if(now-since>700||resting||paused){$('stats').textContent=count.toLocaleString()+' filings  /  '+(paused?'Paused':resting?'Settled':(elapsedTicks*tick*1000/(now-since)).toFixed(2)+'× time  /  '+Math.round(frames*1000/(now-since))+' FPS');elapsedTicks=0;frames=0;since=now}
  // Keep one GPU frame in flight. In particular, never accumulate stale drag commands.
- q.onSubmittedWorkDone().then(()=>requestAnimationFrame(frame),fail)
+ const ready=n?activity.mapAsync(GPUMapMode.READ).then(()=>{
+ const awake=new Uint32Array(activity.getMappedRange())[0]
+ activity.unmap()
+ resting=awake===0
+ }):Promise.resolve()
+ Promise.all([ready,q.onSubmittedWorkDone()]).then(()=>requestAnimationFrame(frame),fail)
  }
  requestAnimationFrame(frame)
 }

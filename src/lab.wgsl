@@ -39,6 +39,12 @@ fn bin(@builtin(global_invocation_id) id:vec3u){
  let force=vec3f(dot(M.xy,f.zw),dot(M.xy,vec2f(f.w,-f.z)),0.)/(rho*unit);
  fields[i]=Magnetic(M,force,cross(M,local)/(rho*unit*unit));
 }
+// Sleep ages live after the linked list in two disjoint ping-pong regions.
+const sleepTicks=52u;
+// Each invocation owns one anchor. An anchored contact can sleep even when
+// micro-impulses chatter about zero without moving its pose appreciably.
+struct Anchor {p:vec4f,axis:vec4f}
+@group(0) @binding(12) var<storage,read_write> anchors:array<Anchor>;
 fn contact(n:vec3f, overlap:f32, v:vec3f)->vec3f{
  let vn=dot(n,v);let slip=v-n*vn;
  let normal=max(0.,overlap*720000.-vn*350.);
@@ -52,6 +58,14 @@ fn solve(@builtin(global_invocation_id) id:vec3u){
  let m=fields[i].m;
  var acc=vec3f(0,-1250,0)+fields[i].force;
  var torque=fields[i].torque;
+ let count=arrayLength(&grains);
+ let readBase=count*(1u+u32(u.view.y));
+ let writeBase=count*(2u-u32(u.view.y));
+ let age=links[readBase+i];
+
+ var supported=false;
+ var impact=false;
+ var contacts=0.;
  var neighborB=vec2f(0);
  let c=cell(p);
  for(var z=-1;z<=1;z++){
@@ -64,7 +78,7 @@ fn solve(@builtin(global_invocation_id) id:vec3u){
  let dist=sqrt(max(dd,0.000001));let n=d/dist;
  let diameter=radius+b.p.w;
  let other=b.axis.xyz;let halfB=b.axis.w;
- if(dist<diameter+halfA+halfB){
+ if(dist<diameter+halfA+halfB+.012){
  // Closest points between two finite capsule spines.
  let ab=dot(axis,other);let ad=dot(axis,d);let bd=dot(other,d);
  let initial=clamp((ab*bd-ad)/max(1.-ab*ab,1e-6),-halfA,halfA);
@@ -72,7 +86,11 @@ fn solve(@builtin(global_invocation_id) id:vec3u){
  let s=clamp(ab*t-ad,-halfA,halfA);
  let sep=d+axis*s-other*t;
  let gap=length(sep);
+ if(gap<diameter+.012 && links[readBase+k]>=sleepTicks){supported=true;}
  if(gap<diameter){
+ contacts+=1.;
+
+ impact=impact||dot(b.v.xyz,b.v.xyz)>625.;
  let normal=select(n,sep/max(gap,.00001),gap>.00001);
  let arm=axis*s-normal*radius;
  let relative=v+cross(spin,arm)-b.v.xyz-cross(b.omega.xyz,other*t+normal*b.p.w);
@@ -95,18 +113,50 @@ fn solve(@builtin(global_invocation_id) id:vec3u){
  let top=h>u.shoe.y*.5;
  let normal=select(vec3f(0,1,0),vec3f(0,-1,0),top);
  let penetration=radius-select(h,u.shoe.y-h,top);
+ if(penetration>-.012 && (!top||u.shoe.z>0.)){supported=true;}
  if(penetration>0.){
+ contacts+=1.;
  let lever=arm-normal*radius;
  let wall=select(vec3f(0),vec3f(u.shoe.w,u.view.x,0),top);
  let load=contact(normal,penetration,v+cross(spin,lever)-wall);
  acc+=.5*load;torque+=.5*cross(lever,load)-38.*spin;
  }}
+ // A static contact can balance a small residual impulse without creeping.
+ // Never arrest a free filing. Moving boundaries reset both age buffers.
+ let quiet=dot(v,v)<400. && dot(spin,spin)<8100.;
+ var ticks=0u;
+ // A contact island can still slide or fall as a whole. Keep a short
+ // history of contact and require local stationarity before it can sleep.
+ let anchor=anchors[i];
+ let near=length(p-anchor.p.xyz)+.32*length(axis-anchor.axis.xyz)<.048;
+ let steady=select(0.,anchor.p.w+1.,near && u.view.z==0.);
+ let bearing=select(0.,anchor.axis.w+1.,near && contacts==0.);
+ if(steady==0.){anchors[i]=Anchor(vec4f(p,0),vec4f(axis,0));}
+ else{anchors[i]=Anchor(vec4f(anchor.p.xyz,steady),vec4f(anchor.axis.xyz,bearing));}
+ if(u.view.z==0. && !impact){
+   if(supported && (age>=sleepTicks || quiet)){ticks=min(sleepTicks,age+1u);}
+   if(steady>=256. && bearing<8. && (supported || contacts>0.)){ticks=sleepTicks;}
+ }
+ links[writeBase+i]=ticks;
+ if(ticks==sleepTicks){
+   dst[i]=Grain(a.p,vec4f(0.,0.,0.,a.v.w),a.axis,vec4f(0.,0.,0.,a.omega.w));
+   return;
+ }
+ if(u.view.w>0.){atomicAdd(&heads[arrayLength(&heads)-1u],1u);}
  let dt=u.size.w;
- var omega=spin+torque*(dt*invI);
+ // Bound the summed penalty correction in tightly packed, multi-contact
+ // configurations. Multiple explicit dampers can otherwise reverse spin
+ // on every tick. A single impact and free flight use the full increment.
+ let correction=1./max(1.,contacts*.38);
+ var omega=spin+torque*(dt*invI*correction);
  omega-=axis*dot(axis,omega);
+ // Dissipate low-speed rolling and slip at loaded contacts only.
+ let braced=contacts>0. && u.view.z==0.;
+ if(braced){omega*=max(0.,1.-dt*900./max(length(omega),.0001));}
  omega*=min(1.,440./max(.001,length(omega)));
  let dir=normalize(axis+cross(omega,axis)*dt);
- var vel=v+acc*dt;
+ var vel=v+acc*(dt*correction);
+ if(braced){vel*=max(0.,1.-dt*240./max(length(vel),.0001));}
  vel*=min(1.,440./max(.001,length(vel)));
  var pos=p+vel*dt;
  let extent=radius+halfA*abs(dir);
@@ -153,6 +203,14 @@ fn world(a:Attribute,i:u32)->Vary{
  var w=world(a,i);let p=w.p;
  let view=vec2f(p.x,p.y-u.view.w-.105*p.z);
  w.pos=vec4f(2.*vec2f(view.x,view.y-.078*view.x)/u.view.xy,.55-(p.z+.105*p.y)/65.,1);
+ if(u.shoe.w>0.){
+   w.pos=vec4f(2.*vec2f(p.x,-p.z)/u.view.xy,.9-p.y/36.,1);
+   if(a.kind>0. && a.kind!=4.){w.pos=vec4f(0,0,2,1);}
+   if(a.kind==0.){
+     let g=grains[i];
+     w.info.y=select(w.info.y,2.+w.info.y,g.p.y+g.p.w+abs(g.axis.y)*g.axis.w>=u.shoe.y-.012);
+   }
+ }
  return w;
 }
 fn noise(p:vec2f)->f32{
@@ -161,8 +219,8 @@ fn noise(p:vec2f)->f32{
  return fract((t.x+t.y)*t.z);
 }
 @fragment fn shade(w:Vary)->@location(0) vec4f{
- let p=w.p;let k=w.info.x;let h=w.info.y;
- let n=normalize(w.n);let eye=normalize(vec3f(0,.105,1));
+ let p=w.p;let k=w.info.x;let h=fract(w.info.y);
+ let n=normalize(w.n);let eye=select(normalize(vec3f(0,.105,1)),vec3f(0,1,0),u.shoe.w>0.);
  let refl=reflect(-eye,n);
  let s=sun(p);
  let vis=textureSampleCompare(shadowMap,shadowSampler,s.xy*vec2f(.5,-.5)+.5,s.z-.00065);
@@ -193,6 +251,13 @@ fn noise(p:vec2f)->f32{
  col=albedo*(.7+grit*.38)*(warm*(lit*1.25+.04)+cool*.18)+warm*lit*pow(ndh,45.)+cool*softbox*.12;
  if(k==2.){col*=.45+.55*smoothstep(1.4,1.65,p.y-u.shoe.y);}
  if(k==4.){col*=.14;}
+ }
+ if(u.shoe.w>0.){
+   let dx=abs(fract((p.x-u.shoe.x)*.64/9.+.5)-.5)*9.;
+   let line=1.-smoothstep(.015,.045,abs(dx-2.5));
+   if(w.info.y>=2.){col=col*vec3f(1.3,.68,.36)+vec3f(.22,.049,.01);}
+   col+=vec3f(1.,.25,.045)*line*.64;
+   return vec4f(max(col,vec3f(.001)),p.y-u.view.w);
  }
  return vec4f(max(col,vec3f(.001)),select(p.z+.105*(p.y-u.view.w),6.,k==2.||k==1.));
 }

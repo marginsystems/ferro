@@ -1,16 +1,18 @@
-# FERRO / Dry iron filings
+# FERRO / Nysa IV
 
 [Play on Open Web Arcade](https://ferro.openwebarcade.com/) · [Listing](https://openwebarcade.com/games/ferro) · [Concept studies](concepts/)
 
-![Real-time capture of the magnetic shoe lifting metallic grains](cover.jpg)
+![F-01 on the approach to the first gate](cover.jpg)
 
-Drag an electromagnetic shoe through a bed of iron-like particles on an airless moon. The chains form from local magnetic interactions. The first release is a standalone material experiment. The vehicle and mining basin in the concept art are studies for future work.
+Drive the F-01 through eight orange gates. Use W/S for throttle and braking, A/D to steer, and hold and release Space to jump. R restarts the run. H hides the interface. This first playable course uses Three.js and WebGL 2. Its vehicle dynamics and particle wake are arcade approximations independent of the WebGPU lab.
+
+Side lab and Top lab inspect the same sample. Pause to compare angles. Top lab hides the shoe, outlines the poles in orange and highlights tips near contact in copper. Returning to Drive starts a fresh run.
 
 The lab opens with 9,177 interacting grains. Both sample depths use native display resolution up to the WebGPU device texture limit, 4× multisampling in the HDR scene, a 4096² grain shadow map and an 80-tap depth-of-field pass. There is no frame-rate-driven quality reduction.
 
 ## Run locally
 
-Download [dist/index.html](dist/index.html) using GitHub’s raw file download and open it in a desktop WebGPU browser. It is self-contained, silent, and makes no network requests. No server or installation is needed. Chrome with hardware acceleration is the tested target.
+Keep [index.html](dist/index.html) and [lab.html](dist/lab.html) together. Open index.html in desktop Chrome with hardware acceleration enabled. Both pages run silently and offline.
 
 ## A first experiment
 
@@ -30,14 +32,14 @@ The GPU samples a 0.25 mm midplane grid of Bx, By and their x derivatives. The o
 
 Each filing has a rotating long axis and anisotropic induced magnetization M. In SI units the applied acceleration is (∇B)ᵀ M / ρ and torque per volume is M × B. The simulation uses iron density 7,870 kg/m³ and effective susceptibilities 6.7 along and 2.3 across the axis. Nearby dipoles attract end to end and repel side by side. A single lagged estimate of neighbor induction in the sample plane is limited to 25% of the imposed field. It vanishes at power cut. The model omits remanence, saturation, eddy currents and full magnetic feedback.
 
-Each step bins filings into 3D cells and integrates a separate output buffer. The capsule contact solver includes lever arms, normal damping, friction against moving surfaces and contact-only resistance to tumbling. Rotation about the long axis is omitted. The equal-mass approximation uses 0.185 simulation units cubed per filing. The short-range dipole law is softened inside one unit and tapers to zero by 1.65 units. Penetration and speeds are bounded for stability. There is no aerodynamic drag.
+Each step bins filings into 3D cells and integrates a separate output buffer. The capsule contact solver includes lever arms, normal damping, friction against moving surfaces and contact-only resistance to tumbling. Rotation about the long axis is omitted. The equal-mass approximation uses 0.185 simulation units cubed per filing. The short-range dipole law is softened inside one unit and tapers to zero by 1.65 units. Penetration and speeds are bounded for stability. There is no aerodynamic drag. The solver reduces corrections at multiple contacts and puts supported filings to sleep after sustained small motion. Impacts and changes to the magnet can wake them. Once the entire bed settles, idle simulation and rendering stop. This approximates static friction and can suppress slow creep.
 
 One unit is 0.64 mm. Gravity is 0.8 m/s² downward. The integrator targets real time with a fixed step of 1/2600 second and up to 80 steps per frame. On slower hardware simulated time falls behind wall time. The header reports the actual ratio. Render quality stays fixed.
 
 ## Rebuild and verify
 
-With Node.js 22 or later run `node build.mjs` to regenerate dist/index.html from src. Native WebGPU and WGSL, no runtime packages. For the optional readback smoke test, run `npm ci`, then `npm test` with Google Chrome installed. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the deep bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
+Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from drive/ and src/. Run `npm test` with Google Chrome installed. The tests exercise driving, jumping, restart, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
 
 ## Credits and license
 
-MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the running lab. The four AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.
+MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the running course. The Drive bundle includes Three.js under its MIT license. The four AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.

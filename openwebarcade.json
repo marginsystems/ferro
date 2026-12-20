@@ -1,14 +1,14 @@
 {
   "title": "Ferro",
-  "summary": "Lift thousands of metallic grains into chains with a magnetic shoe. Cut the field and watch them collapse in lunar gravity. Desktop WebGPU required.",
-  "description": "Ferro is an interactive magnetic material laboratory. Drag the ceramic shoe over a bed of 9,177 dry iron filings and watch them assemble into strands, bridge the gap and tear apart. Try to carry a chain across the tray without breaking it. Switch off the field to let the sample fall, then lower the shoe and pull it back up. Switch to the thin bed to study individual contacts. The magnet uses a field map calculated with Magpylib. Adjust focus and field strength and watch the simulation speed in the upper right. Requires a desktop browser with WebGPU and hardware acceleration.",
-  "engine": "custom-webgl",
-  "genre": "simulation",
+  "summary": "Pilot the F-01 through eight gates on Nysa IV. Charge a jump under a giant planet, then inspect thousands of magnetic filings in the WebGPU lab.",
+  "description": "Take the F-01 across a rocky basin and line up eight orange gates in this first driving preview. Hold Space and release to launch. In the separate laboratory, drag an electromagnet over dry iron filings. Pause and switch from the side to a top cutaway to inspect contact points. Drive requires desktop WebGL 2. The laboratory requires WebGPU.",
+  "engine": "three-js",
+  "genre": "arcade",
   "license": "mit",
   "developer": "Margin Systems",
   "developer_url": "https://github.com/marginsystems",
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "Drag to move the shoe. Scroll to zoom. Space toggles the field. H hides the controls. Use the sliders to change excitation, target gap and focus."
+  "controls": "W/S for throttle and braking, A/D to steer. Hold and release Space to jump. R restarts. In either lab view, drag the magnet, scroll to zoom and press Space to toggle power. H hides the interface."
 }
