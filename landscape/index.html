@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="media-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ferro · Magnetic landscape</title>
+<style>
+body{margin:0;overflow:hidden;background:#06070b;color:#fff9ee;font:12px system-ui;letter-spacing:.35px}
+canvas{display:block;touch-action:none}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);letter-spacing:.15em}
+header,footer{pointer-events:none;position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:28px 4vw;text-shadow:0 1px 5px #030308}
+header{top:0;background:linear-gradient(#06081285,transparent)}
+footer{bottom:0;background:linear-gradient(transparent,#03040abb)}
+b{letter-spacing:.3em;font-size:18px}
+small{font:11px monospace;letter-spacing:.13em}
+button{pointer-events:auto;color:inherit;font:inherit;background:#12151a99;border:1px solid #ffffff55;border-radius:20px;padding:8px 18px;cursor:pointer}
+#views{left:auto!important;right:4vw;transform:none!important;background:transparent!important;border:none!important;top:22px!important}
+#views a{font-weight:400!important}
+#views [aria-current]{background:transparent!important;color:#ffc38b!important}
+.hide header,.hide footer{display:none}
+@media(max-width:800px){small{display:none}footer{font-size:10px}#views a{padding:4px!important}}
+</style>
+<header><div><b>FERRO</b>　<small>2,097,152　/　IRON</small></div></header>
+<footer><span>Move to draw the field　 ·　 Drag to orbit　 ·　 Scroll to zoom　 ·　 F macro　 ·　 P pause　 ·　 R reset　 ·　 H hide</span><button id="field">Field on</button></footer>
+<div id="loading">Forming landscape…</div>
+<script src="./bundle.js"></script></html>

@@ -1,7 +1,7 @@
 {
   "title": "Ferro",
-  "summary": "Carve ridges of iron with a tracked crawler. Start the Transfer and try to hold your ground as the collector strips the basin.",
-  "description": "Explore Nysa IV in the F-01 crawler. Dig furrows, gather magnetic ore and cast it into rings. Watch the overhead collector lift iron and feel your tracks lose grip. Inspect the material in two separate laboratory views. Desktop WebGL 2 with floating-point render targets enables local flakes. The lab requires WebGPU.",
+  "summary": "Bend two million grains of iron into glittering arches under a solar eclipse. An interactive WebGPU landscape.",
+  "description": "Move the field across a metallic desert. Watch the arches rise, cut the power and fly in close as the iron falls. An experimental simulation for desktop WebGPU. Two separate laboratory views let you inspect individual filings.",
   "engine": "three-js",
   "genre": "simulation",
   "license": "mit",
@@ -10,5 +10,5 @@
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "W/S drive and reverse. A/D turn. Hold Space to clamp and gather iron, release to cast. M toggles grip. T toggles Transfer. V overhead, F track view, C recenter. Drag to orbit and scroll to zoom. R resets. H hides controls. In the lab drag the magnet and press Space to toggle power."
+  "controls": "Move the pointer to steer the field. Space toggles power. Drag to orbit and scroll to zoom. F switches to macro, P pauses, R resets, H hides controls. In the lab drag the magnet and press Space to toggle power."
 }

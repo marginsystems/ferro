@@ -2,34 +2,27 @@
 
 [Play on Open Web Arcade](https://ferro.openwebarcade.com/) · [Listing](https://openwebarcade.com/games/ferro) · [Concept studies](concepts/)
 
-![F-01 cutting a ridge during the Transfer](cover.jpg)
+![Iron arches under an eclipse](cover.jpg)
 
-Drive a tracked survey machine in a basin of magnetic iron. The ground remembers where you dig until you reset or leave Drive.
+Move the pointer to sweep a magnetic disturbance across 2,097,152 iron grains. Press Space to drop the suspended iron. Drag to orbit and scroll to zoom. F toggles the close view, P freezes time, H hides the controls and R resets the scene. Desktop WebGPU required.
 
-- Press V for a view from above. Hold Space to lock the tracks and gather iron, then release to cast a ridge. Try drawing two overlapping rings and cutting back through them.
-- W and S drive and reverse. A and D steer by changing the relative belt speeds. Try pivoting in place.
-- Press T to start or stop the Transfer. The collector draws loose iron up and pulls the crawler inward. Clamp before the field builds, or cut the magnetic grip with M and skid across the depleted surface.
-- Drag to orbit and scroll to zoom. F inspects the right rear track. C or double-click restores chase view. H hides the overlay. R restores the basin.
+## Magnetic landscape
 
-## Driving on Nysa IV
+[Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) runs the scene with WebGPURenderer. The [TSL fluid example](https://github.com/mrdoob/three.js/blob/r187/examples/webgpu_compute_particles_fluid.html) illustrates how to break particle interactions into GPU passes. Here TSL schedules compute kernels with WGSL functions for the force laws. All positions and velocities remain on the GPU.
 
-A 120 Hz ground model integrates the 620 kg crawler's planar momentum and yaw from four track forces, slope and field shear. Three terrain samples along each bogie drive the suspension, with damped body pitch, roll and height. The track locks have finite holding force. An elastic rim keeps the machine inside the basin. Ground contact is approximate, and the tread mesh can clip rough patches.
+Each step clears a 256 × 112 × 256 grid and an orthographic light depth map. Atomic linked lists bin the particles. Each grain visits up to 12 entries in its own cell, applying soft contact and a tapered parallel dipole approximation. A shifted grid samples different neighbors over time. Integration runs separately so the force pass reads a consistent position snapshot. The same buffers drive instanced shard silhouettes, solar occlusion and HDR bloom. Display resolution and population stay fixed at the chosen viewport and device scale.
 
-The shared 25 cm grid stores surface height, iron supply, track marks and collector influence. Each contact reads ground velocity, load and available iron. Slip limits the force on the chassis and deposits opposite momentum into the loose layer. The underlying substrate dissipates that motion. Tracks cut furrows, and the clamp redistributes a finite inventory of iron into ridges. The Transfer temporarily reduces available iron. Its effective pull and the overhead streams are simplified models. The collector and clamp are speculative, with no measured calibration.
-
-Drive uses Three.js and WebGL 2. Floating-point render targets enable a moving 10 × 10 m patch of 65,536 representative flakes. It samples the same bed and the four moving field maps. The CPU bed provides traction feedback. Individual visual flakes are replenished at the patch boundary, can overlap and do not individually steer the vehicle.
-
-Run `uv run --with magpylib==5.2.3 python physics/shoe.py` to rebuild physics/shoe.bin. Two opposing cuboids model the field beneath each shoe. The map stores M ∇|B| / ρ for isotropic iron with a saturation limit and 7,870 kg/m³ density. Drive samples the map in each animated shoe frame and adds the accelerations, with a quadratic approximation for charge and a 600 m/s² cap per shoe. Twelve substeps per frame integrate gravity, friction and underside contacts. Large frame times can reduce accuracy.
+This is a visual experiment. Three curved force bands, animated excitation, damping and springs back to each grain's source patch shape the landscape. The arches are prescribed. They do not follow from a measured coil, and grains have no simulated rotational inertia. Limited sampling misses contacts and can violate momentum conservation. Large steps can allow overlap. The step is capped at 35 ms and heavy frames slow simulated time. The smaller lab below has a separate, more detailed model.
 
 ## Terrain and attribution
 
 Elevation data courtesy of NASA/GSFC/LRO/LOLA, Michael K. Barker, [A New View of the Lunar South Pole from LOLA](https://pgda.gsfc.nasa.gov/products/90). Run `uv run --with rasterio python physics/lunar.py` to extract a 1024 × 1024 window at column 20480, row 18432 of LDEM_83S_10MPP_ADJ.TIF. The script averages 2 × 2 pixels and stores decimetres relative to −2100 m in physics/lunar.bin. The build embeds both binary tables.
 
-Nysa IV is fictional. The basin rescales and combines lunar profiles, forms a circular depression, and adds procedural ridges and fractured outcrops. Rocks and ground share mineral textures, with local occlusion and a fixed sunlight visibility map computed at startup.
+Nysa IV is fictional. The distant ridges sample differences in lunar relief. Foreground dunes are procedural.
 
 ## Lab views
 
-Side lab and Top lab inspect the same sample. Pause to compare angles. Top lab hides the shoe, outlines the poles in orange and highlights tips near contact in copper. Returning to Drive resets the basin.
+Side lab and Top lab inspect the same sample. Pause to compare angles. Top lab hides the shoe, outlines the poles in orange and highlights tips near contact in copper. Returning to Landscape resets the scene.
 
 The lab opens with 9,177 interacting grains. Both sample depths use native display resolution up to the WebGPU device texture limit, 4× multisampling in the HDR scene, a 4096² grain shadow map and an 80-tap depth-of-field pass. There is no frame-rate-driven quality reduction.
 
@@ -61,8 +54,8 @@ One unit is 0.64 mm. Gravity is 0.8 m/s² downward. The integrator targets real 
 
 ## Rebuild and verify
 
-Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from drive/ and src/. Run `npm test` with Google Chrome installed. The tests exercise traction, drift, clamping, material conservation, the Transfer, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
+Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from landscape/ and src/. Run `npm test` with Google Chrome installed. The tests exercise the landscape controls, a one-step GPU comparison with and without pair forces, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
 
 ## Credits and license
 
-MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the sandbox. The Drive bundle includes Three.js under its MIT license. The four AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.
+MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the landscape. The landscape bundle includes Three.js under its MIT license. The four AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.

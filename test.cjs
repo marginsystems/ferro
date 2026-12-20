@@ -9,17 +9,6 @@ p.on('console',m=>console.log(m.text().slice(0,400)));p.on('pageerror',console.l
 const url='file://'+require('path').resolve(__dirname,'dist/lab.html')
 await p.addInitScript(()=>{
  // Inspect one simulation step on request without adding a production debug path.
- const gl=WebGL2RenderingContext.prototype,bind=gl.bindFramebuffer
- gl.bindFramebuffer=function(target,buffer){
-  if(window.measure && !buffer && this.getParameter(this.FRAMEBUFFER_BINDING) && this.getParameter(this.VIEWPORT)[2]===256){
-   const f=new Float32Array(256*256*4)
-   this.readPixels(0,0,256,256,this.RGBA,this.FLOAT,f)
-   const h=f.filter((_,i)=>i%4===3)
-   window.measure([h.filter(y=>y>.045).length,Math.max(...h),f.every(Number.isFinite),h.filter(y=>y>.28).length])
-   window.measure=null
-  }
-  return bind.call(this,target,buffer)
- }
  const original=GPUDevice.prototype.createBuffer
  GPUDevice.prototype.createBuffer=function(o){const b=original.call(this,o); if(o.usage&GPUBufferUsage.COPY_SRC&&!window.read){
  window.read=async()=>{
@@ -55,52 +44,8 @@ async function stat(name,ms){
  if(name==='pause'){if(stat.prev)assert.deepEqual(stats.slice(0,6),stat.prev.slice(0,6));stat.prev=stats}
  if(await p.locator('#error').innerText())throw Error(await p.locator('#error').innerText())
 }
-await import('./sandbox.test.mjs')
-await p.goto(url.replace('lab.html','index.html'))
-const assert=require('node:assert/strict')
-await p.waitForSelector('canvas')
-async function readDrive(){
- return p.evaluate(()=>new Promise((resolve,reject)=>{
-  window.measure=resolve
-  setTimeout(()=>reject(Error('No Drive particle readback')),5000)
- }))
-}
-await p.keyboard.press('f')
-await p.mouse.move(730,340);await p.mouse.down();await p.mouse.move(630,350);await p.mouse.up()
-await p.mouse.wheel(0,-170)
-await p.waitForTimeout(1600)
-const on=await readDrive()
-console.log("Pickup",on)
-// Isolated flakes can escape the contact patch. Check the lifted population.
-assert(on[0]>100 && on[3]<on[0]*.01 && on[2])
-await p.keyboard.press('m')
-await p.locator('#mag').filter({hasText:'FREE SLIP'}).waitFor({timeout:4000})
-await p.waitForTimeout(2200)
-const off=await readDrive()
-assert(off[0]<on[0]*.15 && off[2])
-console.log('Drive pickup / release',on,off)
-await p.keyboard.press('m');await p.keyboard.press('c')
-await p.keyboard.press('v')
-await p.keyboard.down('w')
-await p.waitForTimeout(1400)
-const moving=await readDrive()
-assert(moving[2])
-await p.keyboard.up('w')
-await p.keyboard.press('t')
-await p.locator('#phase').filter({hasText:'TRANSFER'}).waitFor()
-await p.keyboard.down('Space')
-await p.locator('#mag').filter({hasText:'CLAMP 100%'}).waitFor({timeout:15000})
-await p.keyboard.up('Space')
-await p.keyboard.press('t')
-await p.locator('#phase').filter({hasText:'RELEASING'}).waitFor()
-await p.keyboard.press('r')
-await p.locator('#phase').filter({hasText:'STANDBY'}).waitFor()
-await p.keyboard.down('Space')
-await p.locator('#mag').filter({hasText:'CLAMP'}).waitFor()
-await p.keyboard.press('r')
-await p.locator('#mag').filter({hasText:'CLAMP 100%'}).waitFor({timeout:12000})
-await p.keyboard.up('Space')
-await p.click('#sideTab')
+await require('./landscape.test.cjs')(browser,url.replace('lab.html','index.html'))
+await p.goto(url)
 await p.locator('#stats').filter({hasText:'Settled'}).waitFor({timeout:20000})
 await stat('on',100)
 await p.click('#topTab')
