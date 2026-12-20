@@ -8,17 +8,19 @@ function lunar(u,v){
  const i=Math.floor(u),j=Math.floor(v),k=i+j*512
  return mix(mix(dem[k],dem[k+1],u-i),mix(dem[k+512],dem[k+513],u-i),v-j)*.1
 }
-export const center=s=>15*sin(s*.013)-7*sin(s*.023)
-export const floor=(x,s)=>.83*sin(s*.035)+1.3*cos(s*.019)+.2*sin(.19*x+.07*s)
 export function elevation(x,s){
- const a=max(0,abs(x-center(s))-24),base=floor(x,s)
- if(!a)return base
- const roll=lunar(255+x*.21,327-s*.14)-lunar(255,327-s*.14)
- const fold=abs(lunar(173+x*.48,355-s*.17)-lunar(173,355-s*.17))
+ const d=Math.hypot(x,s)
+ const a=max(0,d-45)
+ const base=.54*sin(s*.145)+.38*cos(x*.18+s*.081)+.09*sin(.48*x+.13*s)*cos(s*.4)
+ const roll=lunar(255+x*.21,327-s*.14)-lunar(255,327)
+ const fold=abs(lunar(173+x*.48,355-s*.17)-lunar(173,355))
  const rib=sin(x*.21+s*.036+2*sin(s*.06))+.45*sin(x*.57+s*.21)+.22*cos(x*.93-s*.42)
- return base+min(1,a*.033)*(.185*roll+.136*fold+min(115,a*.22)+min(5,a*.09)*rib)
+ return base+min(1,a*.046)*(.128*roll+.105*fold+min(115,a*.22)+min(5,a*.09)*rib)+min(8,a*a*.08)
 }
-export function basin(scene){
+export function basin(scene,bed,state){
+ const map=new T.DataTexture(bed.data,513,513,T.RGBAFormat,T.FloatType)
+ map.needsUpdate=true
+ const wave={value:0},pose={value:new T.Vector4()}
  let seed=71277
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  // Tileable mineral breakup, with the same frequency on outcrops and scree.
@@ -43,10 +45,16 @@ export function basin(scene){
  const shade=new Uint8Array(1024*4096).fill(255)
  const ao=new T.DataTexture(shade,1024,4096,T.RedFormat)
  ao.magFilter=ao.minFilter=T.LinearFilter
- function surface(rock){
+ function surface(rock,inside=false){
   const mat=new T.MeshStandardMaterial({color:0x91857d,roughness:.84,metalness:.18,flatShading:rock})
   mat.onBeforeCompile=q=>{
+   q.uniforms.bedMap={value:map};q.uniforms.wave=wave;q.uniforms.pose=pose
    q.uniforms.strata={value:stone};q.uniforms.baked={value:ao}
+   if(inside)q.vertexShader='uniform sampler2D bedMap;uniform float wave;varying vec3 sediment;\n'+q.vertexShader.replace('#include <begin_vertex>',`
+     vec4 cell=texture2D(bedMap,(position.xz*4.+256.5)/513.);
+     vec3 transformed=vec3(position.x,cell.x,position.z);
+     sediment=cell.yzw;
+   `)
    q.vertexShader='varying vec3 wp;\n'+q.vertexShader.replace('#include <project_vertex>',`
     vec4 w=vec4(transformed,1.);
     #ifdef USE_INSTANCING
@@ -72,25 +80,41 @@ export function basin(scene){
      float relief=.023*dust+.005*fine+.057*n+.026*bed;
      normal=normalize(max(abs(det),1.e-10)*normal-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty));
     `)
+   if(inside)q.fragmentShader='uniform vec4 pose;uniform float wave;varying vec3 sediment;\n'+q.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    float ore=clamp(sediment.x*(1.-.94*wave*sediment.z),0.,1.);
+    diffuseColor.rgb*=mix(vec3(1.24,.98,.82),vec3(.21,.25,.34),ore);
+    diffuseColor.rgb*=1.-.85*sediment.y;
+    diffuseColor.rgb+=vec3(.25,.22,.21)*smoothstep(1.,2.,sediment.x);
+    #include <roughnessmap_fragment>
+    roughnessFactor=mix(.86,.36,ore);
+   `).replace('#include <opaque_fragment>',`
+     vec2 rel=wp.xz-pose.xy;
+     vec2 local=abs(vec2(dot(rel,pose.zw),dot(rel,vec2(-pose.w,pose.z))));
+     float trackAO=1.-smoothstep(.13,.42,length(max(abs(local-vec2(1.089,1.04))-vec2(.04,.47),0.)));
+     float chassisAO=1.-smoothstep(.55,1.56,length(local*vec2(1.,.61)));
+     outgoingLight+=vec3(.81,.88,1.)*ore*smoothstep(.652,.743,fine)*1.6;
+     outgoingLight*=1.-max(.93*trackAO,.58*chassisAO);
+     #include <opaque_fragment>
+   `)
   }
-  mat.customProgramCacheKey=()=>String(rock)
+  mat.customProgramCacheKey=()=>String(rock)+String(inside)
   return mat
  }
- // The patch can reach |x| = 47 m. Keep the central 117 columns of
- // actual vertex heights, including both shoulders and the entire run.
- const heights=new Float32Array(117*1921)
  const sand=surface(false),basalt=surface(true)
- // Keep all boundaries welded by sampling the same rows across the basin.
- for(let tile=-3;tile<17;tile++){
-  const g=new T.PlaneGeometry(1,1,400,128),p=g.attributes.position
-  for(let i=0;i<p.count;i++){
-   const col=i%401-200,s=(tile+1)*128-Math.floor(i/401)
-   const x=col+Math.sign(col)*max(0,abs(col)-58)**2*.045
-   p.setXYZ(i,x,elevation(x,s),-s)
-   if(abs(col)<=58&&s>=-128&&s<=1792)heights[(s+128)*117+col+58]=p.getY(i)
-  }
+ function patch(x,z,w,h,n,m,inside=false){
+  const g=new T.PlaneGeometry(w,h,n,m).rotateX(-Math.PI/2).translate(x,0,z)
+  const p=g.attributes.position
+  for(let i=0;i<p.count;i++)p.setY(i,elevation(p.getX(i),-p.getZ(i)))
   g.computeVertexNormals()
-  const m=new T.Mesh(g,sand);m.receiveShadow=true;scene.add(m)
+  const mesh=new T.Mesh(g,inside?surface(false,true):sand)
+  mesh.receiveShadow=true;scene.add(mesh)
+ }
+ patch(0,0,128,128,512,512,true)
+ for(const side of [-1,1]){
+  patch(side*160,0,192,128,128,512)
+  patch(0,side*160,512,192,512,160)
+  patch(0,side*540,1640,568,360,120)
+  patch(side*538,0,564,512,120,160)
  }
  const types=[],dummy=new T.Object3D()
  for(let k=0;k<12;k++){
@@ -107,7 +131,7 @@ export function basin(scene){
   types.push(m)
  }
  function embed(x,s,r){
-  if(r>.3&&abs(x-center(s))<23+r*1.7)return
+  if(Math.hypot(x,s)<52+r*1.7)return
   const m=types[(r>2?0:6)+Math.floor(rand()*6)]
   if(m.count>=m.instanceMatrix.count)return
   const h=r*(.55+rand()*.85)
@@ -125,15 +149,10 @@ export function basin(scene){
    }
  }
  for(let i=0;i<1950;i++){
-  const s=rand()*2010-210,d=25+rand()**2*315,x=center(s)+(rand()<.5?-d:d)
+  const d=52+rand()**2*320,a=rand()*6.283,s=sin(a)*d,x=cos(a)*d
   const r=.42+rand()**2*min(32,(d-22)*.32)
   embed(x,s,r)
   for(let j=0;j<12;j++)embed(x+(rand()-.5)*r*5,s+(rand()-.5)*r*5,r*(.018+.52*rand()**4))
- }
- // Small eroded fragments also spill into the margins of the raceway.
- for(let i=0;i<7900;i++){
-  const s=rand()*1790-60,x=center(s)+(rand()<.5?-1:1)*(8.7+rand()*17)
-  embed(x,s,.035+rand()**3*.24)
  }
  for(let j=4094;j>=1;j--)for(let i=1022;i>=1;i--){
   const a=j*1024+i
@@ -162,7 +181,5 @@ export function basin(scene){
   }
  }
  ao.needsUpdate=true
- const heightMap=new T.DataTexture(heights,117,1921,T.RedFormat,T.FloatType)
- heightMap.needsUpdate=true
- return heightMap
+ return {map,update(){pose.value.set(state.x,state.z,cos(state.yaw),sin(state.yaw));wave.value=state.transfer;map.needsUpdate=true}}
 }

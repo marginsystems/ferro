@@ -1,3 +1,4 @@
+import {track} from './tracks.js'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -125,7 +126,7 @@ export function createVehicle() {
       hull.add(anchor)
       shoe.position.set(s*.858,-.12,0)
       anchor.add(shoe)
-      corners.push({anchor,shoe,s,rear})
+      corners.push({anchor,shoe,s,rear,run:track(shoe,s)})
       const leftFront=!rear && s<0
       // Sacrificial black ceramic runner and sealed magnet vessel.
       block(shoe,black,0,-.098,0,.392,.104,1.373,.047)
@@ -174,16 +175,15 @@ export function createVehicle() {
     }
   }
   hull.userData.shoes=corners.map(c=>c.shoe)
-  hull.userData.update=(dt,bank,charge,time)=>{
-    const blend=1-Math.exp(-14*dt)
-    for(const {anchor,shoe,s,rear} of corners){
-      const roll=.064*bank+s*.025*charge
-      anchor.rotation.z+=(roll-anchor.rotation.z)*blend
+  hull.userData.update=state=>{
+    corners.forEach(({anchor,shoe,s,run},i)=>{
+      const t=state.feet[i]
+      anchor.rotation.z=s*Math.asin(Math.max(-.45,Math.min(.45,(t.compression-.002)/.858)))
       shoe.rotation.z=-anchor.rotation.z
-      shoe.rotation.y=(rear?-.045:.147)*bank
-      shoe.rotation.x=(rear?-.06:.06)*charge
-    }
-    amber.emissiveIntensity=.39+charge*3
+      shoe.rotation.x=t.slope-state.pitch
+      run(t.travel)
+    })
+    amber.emissiveIntensity=state.power?(state.brake?4:1):.02
   }
   return hull
 }

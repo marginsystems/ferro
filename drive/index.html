@@ -4,32 +4,23 @@
 body{margin:0;overflow:hidden;background:#070709;color:#fff6e7;font:12px ui-monospace,monospace;letter-spacing:1.6px;text-shadow:0 1px 5px #000}
 canvas{display:block}
 #hud{pointer-events:none;position:fixed;inset:0;background:linear-gradient(#07070980,transparent 15%,transparent 72%,#050506ea)}
-#name,#stage,#speed,#controls,#lift,#signal{position:absolute}
-#name,#stage{top:5vh}
-#name{left:5vw}#stage{right:4vw}
-b{font:italic 900 25px Arial;letter-spacing:4px;margin-right:15px}
-#speed,#lift{bottom:5vh}
-#speed{left:4vw}#lift{text-align:right;right:4vw}
-strong{font:italic 600 46px Arial;letter-spacing:-2px;font-variant-numeric:tabular-nums}
-#controls,#signal{left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center}
-#controls{bottom:5vh;display:flex;gap:20px;font:13px system-ui;letter-spacing:.25px}
-em{font:600 11px ui-monospace,monospace;padding:4px 6px;border:1px solid #ffffff80;border-radius:3px;background:#08070780}
-#signal{top:17vh;color:#ffbf85;font-weight:bold}
-#bar{height:4px;width:15vw;background:#ffffff55;margin-top:12px}
-#bar div{background:#ff8b45;height:100%;transform-origin:left}
-@media(max-width:950px){#controls{bottom:1.3vh;font-size:10px;gap:8px}#name{font-size:0}strong{font-size:30px}#speed,#lift{bottom:8vh}b{font-size:16px}#stage{font-size:10px}}
-#mag{color:#ffab69;margin-top:9px}
-#viewHint{position:absolute;top:77px;width:100%;text-align:center;font:12px system-ui;letter-spacing:.3px}
-@media(max-width:1120px){#viewHint{top:112px}#signal{top:145px}}
-@media(max-height:520px){#viewHint{display:none}}
+#name,#field,#controls,#call,#note{position:absolute}
+#name{top:5vh;left:4vw}
+b{font:italic 900 24px Arial;margin-right:12px;letter-spacing:4px}
+#field{right:4vw;top:5vh;text-align:right}
+#rail{background:#fff3;height:2px;margin-top:10px;width:118px}
+#meter{background:#ff9d59;height:100%;transform-origin:left}
+#controls{bottom:4vh;left:4vw;line-height:2;font:13px/2 system-ui;letter-spacing:.2px}
+#call{right:4vw;bottom:4vh;text-align:right;color:#ffb581}
+#call strong{color:white;font-size:14px;letter-spacing:.3px}
+#note{top:20%;left:4vw}
+@media(max-width:850px){#controls{font-size:10px}#name{font-size:0}b{font-size:17px}#call{font-size:10px}}
 </style>
 <div id="hud">
 <div id="name"><b>FERRO</b> NYSA IV</div>
-<div id="stage">GATES &nbsp;<span id="gates">00 / 08</span><div id="mag">M · FIELD ON</div></div>
-<div id="viewHint">Drag to orbit　 Scroll to zoom　 F shoe camera　 C recenter</div>
-<div id="signal">ALIGN WITH THE ORANGE GATES</div>
-<div id="speed"><strong id="velocity">000</strong> KM/H</div>
-<div id="controls"><span><em>W S</em> Throttle</span><span><em>A D</em> Steer</span><span><em>Space</em> Hold & release to jump</span><span><em>R</em> Restart</span><span><em>H</em> HUD</span></div>
-<div id="lift"><span id="height">LAUNCH</span><div id="bar"><div id="energy"></div></div></div>
+<div id="field">M　<span id="mag">GRIP ON</span><div id="rail"><div id="meter"></div></div></div>
+<div id="call"><span id="phase">STANDBY</span><p><strong>T　<span id="transfer">Start transfer</span></strong></p></div>
+<div id="controls">W S　Drive / reverse　　 A D　Turn　　 Space　Hold to clamp · Release to cast　　 R　Reset<br>Drag　Orbit　　 Scroll　Zoom　　 V　Overhead　　 F　Track view　　 C　Recenter　　 H　Hide</div>
+<div hidden id="note">Local flakes require float buffers</div>
 </div>
 <script src="./bundle.js"></script></html>

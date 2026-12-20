@@ -18,7 +18,7 @@ export function wake(scene,renderer,shoes,heightMap){
  const u={
   pos:{value:null},vel:{value:null},terrain:{value:heightMap},mapB:{value:field},origin:{value:new T.Vector3()},
   face:{value:vectors()},lastFace:{value:vectors()},rotation:{value:shoes.map(()=>new T.Matrix3())},
-  dt:{value:0},power:{value:1},fresh:{value:true}
+  pulse:{value:0},wave:{value:0},dt:{value:0},power:{value:1},fresh:{value:true}
  }
  const kernel=new T.ShaderMaterial({
   glslVersion:T.GLSL3,uniforms:u,
@@ -30,20 +30,22 @@ export function wake(scene,renderer,shoes,heightMap){
    uniform sampler2D terrain;
    uniform vec3 face[4],lastFace[4],origin;
    uniform mat3 rotation[4];
-   uniform float dt,power;
+   uniform float dt,power,wave,pulse;
    uniform bool fresh;
    layout(location=0) out vec4 nextP;
    layout(location=1) out vec4 nextV;
    float ground(vec3 p){
-    // PlaneGeometry splits each cell along (0,0) to (1,1) in x and -z.
-    vec2 uv=clamp(vec2(p.x+58.,128.-p.z),vec2(0.),vec2(115.999,1919.999));
+    // PlaneGeometry runs from negative to positive Z.
+    vec2 uv=clamp(p.xz*4.+256.,vec2(0.),vec2(511.999));
     ivec2 i=ivec2(uv);
     vec2 f=fract(uv);
     float a=texelFetch(terrain,i,0).r;
     float b=texelFetch(terrain,i+ivec2(1,1),0).r;
-    float c=texelFetch(terrain,i+(f.x>f.y?ivec2(1,0):ivec2(0,1)),0).r;
     // Three millimetres from contact to the centre of a resting flake.
-    return a*(1.-max(f.x,f.y))+b*min(f.x,f.y)+c*abs(f.x-f.y)+.003;
+    float east=texelFetch(terrain,i+ivec2(1,0),0).r;
+    float south=texelFetch(terrain,i+ivec2(0,1),0).r;
+    float h=f.x+f.y<1.?a*(1.-f.x-f.y)+east*f.x+south*f.y:b*(f.x+f.y-1.)+east*(1.-f.y)+south*(1.-f.x);
+    return h+.003;
    }
    vec2 hash(vec2 p){
     vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);
@@ -53,15 +55,23 @@ export function wake(scene,renderer,shoes,heightMap){
     ivec2 id=ivec2(gl_FragCoord.xy);
     vec3 p=texelFetch(pos,id,0).xyz,v=texelFetch(vel,id,0).xyz;
     vec2 salt=hash(gl_FragCoord.xy);
-    vec2 span=vec2(8.,15.);
-    vec2 center=origin.xz+vec2(0.,3.);
+    vec2 span=vec2(10.,10.);
+    vec2 center=origin.xz;
     if(fresh||any(greaterThan(abs(p.xz-center),span*.5))){
      p.xz=center+mod((gl_FragCoord.xy+salt-.5)/256.*span-center,span)-span*.5;
      p.y=ground(p);v=vec3(0.);
     }
     float stepT=dt/12.,lift=0.;
     for(int k=1;k<=12;k++){
-     vec3 a=vec3(0.,-.8,0.);
+     vec2 radial=p.xz+vec2(0.,15.);
+     float pull=wave*exp(-dot(radial,radial)/990.);
+     vec3 a=vec3(-radial.x*.07*pull,-.8+pull*(.1+pow(salt.y,6.)*2.6),-radial.y*.07*pull);
+     vec2 offset=p.xz-origin.xz;
+     float dist=length(offset);
+     float front=smoothstep(.0,.45,dist)*(1.-smoothstep(.12,.72,abs(dist-4.*(1.-pulse))));
+     a.xz+=pulse*front*offset*75./max(.05,dist);
+     a.y+=pulse*front*9.*salt.x;
+     if(p.y>13.){p.y=13.;v.y=min(0.,v.y);}
      for(int i=0;i<4;i++){
       vec3 c=mix(lastFace[i],face[i],float(k)/12.);
       vec3 r=transpose(rotation[i])*(p-c);
@@ -123,8 +133,8 @@ export function wake(scene,renderer,shoes,heightMap){
     vec3 n=normalize(basis*(normal*vec3(1.,.31,1.25)));
     float spec=pow(max(0.,dot(n,normalize(normalize(cameraPosition-p.xyz)+normalize(vec3(1.,.48,-.45))))),10.);
     tint=(.022+pow(v.w,3.)*.24+spec*.53)*vec3(.93,.94,1.)*(.42+up*.66);
-    vec2 d=abs(p.xz-origin.xz-vec2(0.,3.));
-    float fade=1.-smoothstep(.42,1.,length(d/vec2(4.,7.5)));
+    vec2 d=abs(p.xz-origin.xz);
+    float fade=1.-smoothstep(.42,1.,length(d/vec2(5.)));
     vec3 scale=vec3(.0031,.011,.0021)*(1.+v.w*.51)*fade*smoothstep(.15,.56,length(cameraPosition-p.xyz));
     gl_Position=projectionMatrix*viewMatrix*vec4(p.xyz+basis*(scale*position),1.);
    }`,fragmentShader:`varying vec3 tint;void main(){
@@ -135,11 +145,13 @@ export function wake(scene,renderer,shoes,heightMap){
  })
  const cloud=new T.Mesh(grains,display);cloud.frustumCulled=false;scene.add(cloud)
  let index=0
- return (dt,vehicle,charge,on,fresh)=>{
+ return (dt,vehicle,charge,on,fresh,wave,pulse)=>{
+  u.pulse.value=pulse
+  u.wave.value=wave
   vehicle.updateMatrixWorld()
   shoes.forEach((shoe,i)=>{
    const c=u.face.value[i],prev=u.lastFace.value[i]
-   prev.copy(c);c.set(0,-.15,0).applyMatrix4(shoe.matrixWorld)
+   prev.copy(c);c.set(0,-.39,0).applyMatrix4(shoe.matrixWorld)
    if(fresh)prev.copy(c)
    u.rotation.value[i].setFromMatrix4(shoe.matrixWorld)
   })

@@ -1,14 +1,14 @@
 {
   "title": "Ferro",
-  "summary": "Drive the F-01 through eight gates on Nysa IV. Watch magnetic shoes lift iron filings across a basin shaped from lunar elevation data.",
-  "description": "Orbit the F-01 before you launch. Switch to the shoe camera and toggle the magnets to lift and release iron filings. Race the orange gates, then inspect individual grains in the separate WebGPU laboratory. Desktop WebGL 2 with floating-point render targets is required for the magnetic surface.",
+  "summary": "Carve ridges of iron with a tracked crawler. Start the Transfer and try to hold your ground as the collector strips the basin.",
+  "description": "Explore Nysa IV in the F-01 crawler. Dig furrows, gather magnetic ore and cast it into rings. Watch the overhead collector lift iron and feel your tracks lose grip. Inspect the material in two separate laboratory views. Desktop WebGL 2 with floating-point render targets enables local flakes. The lab requires WebGPU.",
   "engine": "three-js",
-  "genre": "arcade",
+  "genre": "simulation",
   "license": "mit",
   "developer": "Margin Systems",
   "developer_url": "https://github.com/marginsystems",
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "W/S throttle and brake, A/D steer. Hold and release Space to jump. Drag to orbit, scroll to zoom, F for shoe camera, C to recenter, M for magnets. R restarts. H hides controls. In the lab drag the magnet and press Space to toggle power."
+  "controls": "W/S drive and reverse. A/D turn. Hold Space to clamp and gather iron, release to cast. M toggles grip. T toggles Transfer. V overhead, F track view, C recenter. Drag to orbit and scroll to zoom. R resets. H hides controls. In the lab drag the magnet and press Space to toggle power."
 }
