@@ -18,10 +18,15 @@ em{font:600 11px ui-monospace,monospace;padding:4px 6px;border:1px solid #ffffff
 #bar{height:4px;width:15vw;background:#ffffff55;margin-top:12px}
 #bar div{background:#ff8b45;height:100%;transform-origin:left}
 @media(max-width:950px){#controls{bottom:1.3vh;font-size:10px;gap:8px}#name{font-size:0}strong{font-size:30px}#speed,#lift{bottom:8vh}b{font-size:16px}#stage{font-size:10px}}
+#mag{color:#ffab69;margin-top:9px}
+#viewHint{position:absolute;top:77px;width:100%;text-align:center;font:12px system-ui;letter-spacing:.3px}
+@media(max-width:1120px){#viewHint{top:112px}#signal{top:145px}}
+@media(max-height:520px){#viewHint{display:none}}
 </style>
 <div id="hud">
 <div id="name"><b>FERRO</b> NYSA IV</div>
-<div id="stage">GATES &nbsp;<span id="gates">00 / 08</span></div>
+<div id="stage">GATES &nbsp;<span id="gates">00 / 08</span><div id="mag">M · FIELD ON</div></div>
+<div id="viewHint">Drag to orbit　 Scroll to zoom　 F shoe camera　 C recenter</div>
 <div id="signal">ALIGN WITH THE ORANGE GATES</div>
 <div id="speed"><strong id="velocity">000</strong> KM/H</div>
 <div id="controls"><span><em>W S</em> Throttle</span><span><em>A D</em> Steer</span><span><em>Space</em> Hold & release to jump</span><span><em>R</em> Restart</span><span><em>H</em> HUD</span></div>

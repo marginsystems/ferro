@@ -8,6 +8,18 @@ if(!(await session.send('Browser.getBrowserCommandLine')).arguments.includes('--
 p.on('console',m=>console.log(m.text().slice(0,400)));p.on('pageerror',console.log)
 const url='file://'+require('path').resolve(__dirname,'dist/lab.html')
 await p.addInitScript(()=>{
+ // Inspect one simulation step on request without adding a production debug path.
+ const gl=WebGL2RenderingContext.prototype,bind=gl.bindFramebuffer
+ gl.bindFramebuffer=function(target,buffer){
+  if(window.measure && !buffer && this.getParameter(this.FRAMEBUFFER_BINDING) && this.getParameter(this.VIEWPORT)[2]===256){
+   const f=new Float32Array(256*256*4)
+   this.readPixels(0,0,256,256,this.RGBA,this.FLOAT,f)
+   const h=f.filter((_,i)=>i%4===3)
+   window.measure([h.filter(y=>y>.045).length,Math.max(...h),f.every(Number.isFinite)])
+   window.measure=null
+  }
+  return bind.call(this,target,buffer)
+ }
  const original=GPUDevice.prototype.createBuffer
  GPUDevice.prototype.createBuffer=function(o){const b=original.call(this,o); if(o.usage&GPUBufferUsage.COPY_SRC&&!window.read){
  window.read=async()=>{
@@ -46,9 +58,30 @@ async function stat(name,ms){
 await p.goto(url.replace('lab.html','index.html'))
 const assert=require('node:assert/strict')
 await p.waitForSelector('canvas')
+async function readDrive(){
+ return p.evaluate(()=>new Promise((resolve,reject)=>{
+  window.measure=resolve
+  setTimeout(()=>reject(Error('No Drive particle readback')),5000)
+ }))
+}
+await p.keyboard.press('f')
+await p.mouse.move(730,340);await p.mouse.down();await p.mouse.move(630,350);await p.mouse.up()
+await p.mouse.wheel(0,-170)
+await p.waitForTimeout(1600)
+const on=await readDrive()
+assert(on[0]>100 && on[1]<.28 && on[2])
+await p.keyboard.press('m')
+assert.match(await p.innerText('#mag'),/OFF/)
+await p.waitForTimeout(2200)
+const off=await readDrive()
+assert(off[0]<on[0]*.15 && off[2])
+console.log('Drive pickup / release',on,off)
+await p.keyboard.press('m');await p.keyboard.press('c')
 await p.keyboard.down('w')
 await p.keyboard.down('Space')
 await p.waitForFunction(()=>Number(document.getElementById('velocity').textContent)>65)
+const moving=await readDrive()
+assert(moving[0]>10 && moving[2])
 await p.keyboard.up('Space')
 await p.waitForFunction(()=>document.getElementById('height').textContent.includes('ALT'))
 await p.keyboard.up('w')

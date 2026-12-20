@@ -1,7 +1,7 @@
 {
   "title": "Ferro",
-  "summary": "Pilot the F-01 through eight gates on Nysa IV. Charge a jump under a giant planet, then inspect thousands of magnetic filings in the WebGPU lab.",
-  "description": "Take the F-01 across a rocky basin and line up eight orange gates in this first driving preview. Hold Space and release to launch. In the separate laboratory, drag an electromagnet over dry iron filings. Pause and switch from the side to a top cutaway to inspect contact points. Drive requires desktop WebGL 2. The laboratory requires WebGPU.",
+  "summary": "Drive the F-01 through eight gates on Nysa IV. Watch magnetic shoes lift iron filings across a basin shaped from lunar elevation data.",
+  "description": "Orbit the F-01 before you launch. Switch to the shoe camera and toggle the magnets to lift and release iron filings. Race the orange gates, then inspect individual grains in the separate WebGPU laboratory. Desktop WebGL 2 with floating-point render targets is required for the magnetic surface.",
   "engine": "three-js",
   "genre": "arcade",
   "license": "mit",
@@ -10,5 +10,5 @@
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "W/S for throttle and braking, A/D to steer. Hold and release Space to jump. R restarts. In either lab view, drag the magnet, scroll to zoom and press Space to toggle power. H hides the interface."
+  "controls": "W/S throttle and brake, A/D steer. Hold and release Space to jump. Drag to orbit, scroll to zoom, F for shoe camera, C to recenter, M for magnets. R restarts. H hides controls. In the lab drag the magnet and press Space to toggle power."
 }

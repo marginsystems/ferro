@@ -173,10 +173,11 @@ export function createVehicle() {
       for(const piece of pieces)piece.dispose()
     }
   }
+  hull.userData.shoes=corners.map(c=>c.shoe)
   hull.userData.update=(dt,bank,charge,time)=>{
     const blend=1-Math.exp(-14*dt)
     for(const {anchor,shoe,s,rear} of corners){
-      const roll=.092*bank+s*(.05*charge+.013*Math.sin(time*8+s+(rear?1.5:0)))
+      const roll=.064*bank+s*.025*charge
       anchor.rotation.z+=(roll-anchor.rotation.z)*blend
       shoe.rotation.z=-anchor.rotation.z
       shoe.rotation.y=(rear?-.045:.147)*bank

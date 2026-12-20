@@ -4,7 +4,23 @@
 
 ![F-01 on the approach to the first gate](cover.jpg)
 
-Drive the F-01 through eight orange gates. Use W/S for throttle and braking, A/D to steer, and hold and release Space to jump. R restarts the run. H hides the interface. This first playable course uses Three.js and WebGL 2. Its vehicle dynamics and particle wake are arcade approximations independent of the WebGPU lab.
+Drive the F-01 through eight orange gates. Use W/S for throttle and braking, A/D to steer, and hold and release Space to jump. R restarts the run. H hides the interface. Drag to orbit and scroll to zoom. F switches to the rear right shoe. Press M to drop the iron and press it again to pick it up. C or double-click restores the chase view.
+
+## Driving on Nysa IV
+
+Drive uses Three.js and WebGL 2. Floating-point render targets (EXT_color_buffer_float) enable the magnetic surface. A moving 8 × 15 m patch tracks 65,536 representative flakes in world coordinates. Newly exposed edges replenish the surface. Disturbances outside the patch are discarded.
+
+Run `uv run --with magpylib==5.2.3 python physics/shoe.py` to rebuild physics/shoe.bin. Two opposing cuboids model the field beneath each shoe. The map stores M ∇|B| / ρ for isotropic iron with a saturation limit and 7,870 kg/m³ density. Drive samples the map in each animated shoe frame and adds the accelerations, with a quadratic approximation for charge and a 600 m/s² cap per shoe. Twelve substeps per frame integrate gravity, friction and underside contacts. Large frame times can reduce accuracy.
+
+This is one-way coupling. The arcade vehicle controls the field. The filings exert no reaction on the vehicle. Flake orientation is illustrative, and individual flakes can overlap. The separate WebGPU laboratory models grain contacts and dipoles in greater detail.
+
+## Terrain and attribution
+
+Elevation data courtesy of NASA/GSFC/LRO/LOLA, Michael K. Barker, [A New View of the Lunar South Pole from LOLA](https://pgda.gsfc.nasa.gov/products/90). Run `uv run --with rasterio python physics/lunar.py` to extract a 1024 × 1024 window at column 20480, row 18432 of LDEM_83S_10MPP_ADJ.TIF. The script averages 2 × 2 pixels and stores decimetres relative to −2100 m in physics/lunar.bin. The build embeds both binary tables.
+
+Nysa IV is fictional. The basin rescales and combines lunar profiles, grades a driving corridor, and adds procedural ridges and fractured outcrops. Rocks and ground share mineral textures, with local occlusion and a fixed sunlight visibility map computed at startup.
+
+## Lab views
 
 Side lab and Top lab inspect the same sample. Pause to compare angles. Top lab hides the shoe, outlines the poles in orange and highlights tips near contact in copper. Returning to Drive starts a fresh run.
 
