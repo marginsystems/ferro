@@ -1,0 +1,14 @@
+{
+  "title": "Ferro",
+  "summary": "Lift thousands of metallic grains into chains with a magnetic shoe. Cut the field and watch them collapse in lunar gravity. Desktop WebGPU required.",
+  "description": "Ferro is an interactive magnetic material laboratory. Drag the ceramic shoe over a bed of 9,177 iron-like grains and watch them assemble into strands, bridge the gap and tear apart. Try to carry a chain across the tray without breaking it. Switch off the field to let the sample fall, then lower the shoe and pull it back up. Switch to the thin bed to study individual contacts. The simulation runs in slow motion with adjustable focus and field strength. Requires a desktop browser with WebGPU and hardware acceleration.",
+  "engine": "custom-webgl",
+  "genre": "simulation",
+  "license": "mit",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "source_url": "https://github.com/marginsystems/ferro",
+  "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
+  "cover": "cover.jpg",
+  "controls": "Drag to move the shoe. Scroll to zoom. Space toggles the field. H hides the controls. Use the sliders to change excitation, target gap and focus."
+}

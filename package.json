@@ -1,0 +1,13 @@
+{
+  "name": "ferro-magnetic-lab",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node test.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

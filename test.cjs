@@ -1,0 +1,48 @@
+const {chromium}=require('playwright-core');
+(async()=>{
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--enable-automation']})
+try{
+const p=await browser.newPage({viewport:{width:1440,height:810}})
+const session=await p.context().newCDPSession(p)
+if(!(await session.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))throw Error('mute')
+p.on('console',m=>console.log(m.text().slice(0,400)));p.on('pageerror',console.log)
+const url='file://'+require('path').resolve(__dirname,'dist/index.html')
+await p.addInitScript(()=>{
+ const original=GPUDevice.prototype.createBuffer
+ GPUDevice.prototype.createBuffer=function(o){const b=original.call(this,o); if(o.usage&GPUBufferUsage.COPY_SRC&&!window.read){
+ window.read=async()=>{
+ const r=original.call(this,{size:b.size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
+ const e=this.createCommandEncoder();e.copyBufferToBuffer(b,0,r,0,b.size);this.queue.submit([e.finish()])
+ await r.mapAsync(GPUMapMode.READ);const a=new Float32Array(r.getMappedRange())
+ const y=a.filter((v,i)=>i%8===1)
+ const stats=[y.length,Math.max(...y),y.filter(v=>v>10).length,y.filter(v=>v>4).length,a.every(Number.isFinite)]
+ r.unmap();r.destroy();return stats}
+ }return b}
+})
+async function stat(name,ms){
+ await p.waitForTimeout(ms)
+ const stats=await p.evaluate(()=>window.read())
+ console.log(name,await p.locator('#stats').innerText(),stats)
+ const assert=require('node:assert/strict')
+ assert.equal(stats[0],name==='thin'?1035:9177)
+ assert(stats[4])
+ if(name==='off')assert.equal(stats[2],0)
+ if(['on','recapture','thin'].includes(name))assert(stats[2]>0)
+ if(name==='pause'){if(stat.prev)assert.deepEqual(stats,stat.prev);stat.prev=stats}
+ if(await p.locator('#error').innerText())throw Error(await p.locator('#error').innerText())
+}
+await p.goto(url)
+await stat('on',6000)
+if(process.env.PREVIEW){await p.keyboard.press('h');await p.screenshot({path:process.env.PREVIEW,quality:98});await p.keyboard.press('h')}
+await p.keyboard.press('Space');await stat('off',2300)
+await p.click('#power')
+await p.mouse.move(600,280);await p.mouse.down();await p.mouse.move(680,590,{steps:15});await p.mouse.up()
+await stat('pickup',1200)
+await p.mouse.down();await p.mouse.move(620,355,{steps:20});await p.mouse.up()
+await stat('recapture',3700)
+await p.click('#pause');await stat('pause',300);await stat('pause',400)
+await p.mouse.wheel(0,-150);await p.keyboard.press('h');await p.waitForTimeout(200);await p.keyboard.press('h')
+await p.click('#reset');await stat('reset',1000)
+await p.click('#sample');await stat('thin',6000)
+}finally{await browser.close()}
+})()
