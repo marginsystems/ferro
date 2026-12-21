@@ -8,4 +8,8 @@ writeFileSync('dist/lab.html',read('page.html').replace('<header>',tabs+'<header
 const {outputFiles}=await build({entryPoints:['landscape/main.js'],loader:{'.bin':'binary'},bundle:true,format:'iife',minify:true,write:false,legalComments:'inline'})
 const html=readFileSync('landscape/index.html','utf8').replace('<header>',tabs.replace('id="landscapeTab"','aria-current="true" id="landscapeTab"')+'<header>')
 const license=readFileSync('node_modules/three/LICENSE','utf8')
-writeFileSync('dist/index.html',html.replace('<script src="./bundle.js"></script>',()=>'<script>/*'+license+'*/\n'+outputFiles[0].text+'</script>'))
+writeFileSync('dist/landscape.html',html.replace('<script src="./bundle.js"></script>',()=>'<script>/*'+license+'*/\n'+outputFiles[0].text+'</script>'))
+
+const flight=await build({entryPoints:['flight/main.js'],loader:{'.bin':'binary','.jpg':'dataurl','.glb':'binary','.hdr':'binary'},bundle:true,format:'iife',minify:true,write:false,legalComments:'inline'})
+const shell=readFileSync('flight/index.html','utf8')
+writeFileSync('dist/index.html',shell.replace('<script src="./bundle.js"></script>',()=>'<script>/*'+license+'*/\n'+flight.outputFiles[0].text+'</script>'))

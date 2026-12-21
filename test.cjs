@@ -44,7 +44,7 @@ async function stat(name,ms){
  if(name==='pause'){if(stat.prev)assert.deepEqual(stats.slice(0,6),stat.prev.slice(0,6));stat.prev=stats}
  if(await p.locator('#error').innerText())throw Error(await p.locator('#error').innerText())
 }
-await require('./landscape.test.cjs')(browser,url.replace('lab.html','index.html'))
+await require('./landscape.test.cjs')(browser,url.replace('lab.html','landscape.html'))
 await p.goto(url)
 await p.locator('#stats').filter({hasText:'Settled'}).waitFor({timeout:20000})
 await stat('on',100)

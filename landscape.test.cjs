@@ -32,7 +32,7 @@ module.exports=async(browser,url)=>{
  await p.click('#sideTab')
  await p.waitForURL(/lab.html$/)
  // Load a separate solver on a blank page of the same secure file origin.
- await p.route('**/index.html',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}))
+ await p.route('**/landscape.html',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}))
  await p.goto(url)
  const result=await require('esbuild').build({stdin:{resolveDir:__dirname,contents:`
  import * as T from 'three/webgpu'

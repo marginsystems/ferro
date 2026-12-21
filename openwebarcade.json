@@ -1,7 +1,7 @@
 {
   "title": "Ferro",
-  "summary": "Watch two million iron grains respond to a magnet and to each other in a slow-motion WebGPU experiment.",
-  "description": "Move a magnetic probe over a bed of iron, adjust the gap and cut the power. Compare local mutual induction with a source-only run from the same initial sample. An experimental model for desktop WebGPU. The side and top labs use a separate rectangular magnet.",
+  "summary": "Fly a twin-engine spacecraft low across the dunes of Nysa IV beneath a ringed giant.",
+  "description": "A free-flight preview of Ferro. Skim the ridges, thread the basalt arch or climb for a view of the basin. Flight assist follows the terrain until you pull up. Dive back toward the sand to reengage it. The earlier magnetic experiments are available from the flight screen. Desktop keyboard and mouse recommended.",
   "engine": "three-js",
   "genre": "simulation",
   "license": "mit",
@@ -10,5 +10,5 @@
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "Move the pointer to position the sphere. Q lowers it, E raises it. Space switches power. F changes magnification. I switches induction models and resets. Drag to orbit, scroll to zoom, P pauses, H hides controls, R resets. In the lab, drag the magnet and press Space to toggle power."
+  "controls": "W / S throttle, A / D bank, up / down climb and dive, Shift boost. Drag to orbit and scroll to zoom. C resets the camera, P pauses, R restarts and H toggles the controls."
 }

@@ -1,0 +1,120 @@
+const { chromium } = require('playwright-core')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+;(async () => {
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--mute-audio', '--enable-automation'],
+  })
+  try {
+    const p = await browser.newPage({ viewport: { width: 1440, height: 810 } })
+    const session = await p.context().newCDPSession(p)
+    assert(
+      (await session.send('Browser.getBrowserCommandLine')).arguments.includes(
+        '--mute-audio'
+      )
+    )
+    const errors = []
+    p.on('pageerror', (e) => {
+      console.log(e.message)
+      errors.push(e.message)
+    })
+    p.on('console', (m) => {
+      if (m.type() === 'error') {
+        console.log(m.text().slice(0, 1200))
+        errors.push(m.text())
+      }
+    })
+    const live = process.env.LIVE
+    let release
+    p.on('response', async (r) => {
+      if (
+        live &&
+        r.url().startsWith('https://play.openwebarcade.com/b/') &&
+        r.request().resourceType() === 'document'
+      ) {
+        release = (await r.body())
+          .toString()
+          .replace('<script src="/__owa/shim.js"></script>', '')
+      }
+    })
+    await p.goto(
+      live
+        ? 'https://ferro.openwebarcade.com/'
+        : 'file://' + require('path').resolve('dist/index.html')
+    )
+    const g = live ? p.frameLocator('#game') : p
+    await g.getByText(/AGL/).waitFor({ timeout: 20000 })
+    await g.locator('canvas').click()
+    const state = () => g.locator('#info').textContent()
+    const capture = async (name) => {
+      console.log(name, await state())
+      if (process.env.OUT)
+        await p.screenshot({
+          path: process.env.OUT + '/' + name + '.jpg',
+          quality: 96,
+        })
+    }
+    console.log(
+      await g.locator('canvas').evaluate((c) => {
+        const gl = c.getContext('webgl2')
+        return [c.width, c.height, gl.getParameter(gl.SAMPLES), gl.getError()]
+      })
+    )
+    await p.keyboard.press("p")
+    await p.keyboard.press("w")
+    await g.locator('canvas').evaluate(() => new Promise(requestAnimationFrame))
+    assert.doesNotMatch(await state(), /^0 M/)
+    assert.equal(await g.locator("#start").isVisible(), false)
+    await p.keyboard.press('h')
+    await capture('chase')
+    await p.keyboard.down('w')
+    await p.waitForTimeout(1700)
+    await p.keyboard.up('w')
+    console.log(
+      'mean frame ms',
+      await g.locator('canvas').evaluate(async () => {
+        const start = performance.now()
+        for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame)
+        return (performance.now() - start) / 12
+      })
+    )
+    await capture('skimming')
+    assert(!/^0 M/.test(await state()))
+    await p.waitForTimeout(2300)
+    await capture('rock')
+    await p.waitForTimeout(1300)
+    await capture('shade')
+    await p.keyboard.down('a')
+    await p.keyboard.down('ArrowUp')
+    await p.waitForTimeout(950)
+    await p.keyboard.up('a')
+    await p.keyboard.up('ArrowUp')
+    console.log(
+      'mean frame ms',
+      await g.locator('canvas').evaluate(async () => {
+        const start = performance.now()
+        for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame)
+        return (performance.now() - start) / 12
+      })
+    )
+    await capture('climb')
+    await p.keyboard.press('r')
+    await p.mouse.move(700, 450)
+    await p.mouse.down()
+    await p.mouse.move(430, 420, { steps: 8 })
+    await p.mouse.up()
+    await p.mouse.wheel(0, -540)
+    await p.waitForTimeout(300)
+    await capture('profile')
+    await p.keyboard.press('r')
+    await p.setViewportSize({ width: 1120, height: 720 })
+    await p.waitForTimeout(300)
+    assert.match(await state(), /^0 M/)
+    if (live)
+      assert.equal(release, fs.readFileSync('dist/index.html', 'utf8'))
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})()

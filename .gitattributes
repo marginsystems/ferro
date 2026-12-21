@@ -1,3 +1,7 @@
 dist/*.html linguist-generated=true -whitespace
 
 landscape/*.bin binary
+
+flight/*.bin binary
+flight/*.hdr binary
+flight/*.glb binary

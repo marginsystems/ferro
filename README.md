@@ -2,7 +2,15 @@
 
 [Play on Open Web Arcade](https://ferro.openwebarcade.com/) · [Listing](https://openwebarcade.com/games/ferro) · [Concept studies](concepts/)
 
-![Iron lifting beneath a magnetic sphere](cover.jpg)
+![Flight above the Nysa IV basin](cover.jpg)
+
+Press **W** to launch. Bank with A / D and use the up and down arrows to climb or dive. W / S change cruise speed, Shift boosts. Drag to orbit, scroll to zoom and press C to recenter. P pauses, R returns to the crest and H hides controls. Use a desktop keyboard and mouse. This free-flight preview stops before the Transfer.
+
+See the [flight notes and asset credits](flight/README.md) for the rendering and flight model.
+
+## Magnetic lab controls
+
+Choose Landscape from the flight screen for mutual induction or Magnetic lab for the rectangular magnet.
 
 Press F for a closer look. I resets the bed and switches between mutual induction and the source-only model. Both modes include grain-to-grain forces. Move the pointer to steer, tap Q to lower or E to raise, and press Space to switch power. Drag to orbit and scroll to zoom. P pauses, H hides the overlay and R resets. Desktop WebGPU required. Each rendered frame advances 50 microseconds of simulation time unless paused.
 
@@ -38,7 +46,7 @@ The lab opens with 9,177 interacting grains. Both sample depths use native displ
 
 ## Run locally
 
-Keep [index.html](dist/index.html) and [lab.html](dist/lab.html) together. Open index.html in desktop Chrome with hardware acceleration enabled. Both pages run silently and offline.
+Keep [index.html](dist/index.html), [landscape.html](dist/landscape.html) and [lab.html](dist/lab.html) together. Open index.html in desktop Chrome with hardware acceleration enabled. All three pages run silently and offline.
 
 ## A first experiment
 
@@ -64,8 +72,8 @@ One unit is 0.64 mm. Gravity is 0.8 m/s² downward. The integrator targets real 
 
 ## Rebuild and verify
 
-Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from landscape/ and src/. Run `npm test` with Google Chrome installed. The tests exercise the landscape controls, axial and off-axis field gradients, polarity reversal, dipole attraction and repulsion, full-bed pickup and release, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
+Run `npm ci && npm run build` with Node.js 22 or later to rebuild all pages from flight/, landscape/ and src/. Run `node flight.test.cjs` to check flight. Run `npm test` with Google Chrome installed. The tests exercise the landscape controls, axial and off-axis field gradients, polarity reversal, dipole attraction and repulsion, full-bed pickup and release, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
 
 ## Credits and license
 
-MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the landscape. The landscape bundle includes Three.js under its MIT license. The four AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.
+MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the flight above the Nysa IV basin. The landscape bundle includes Three.js under its MIT license. The AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.
