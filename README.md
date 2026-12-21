@@ -46,7 +46,7 @@ The lab opens with 9,177 interacting grains. Both sample depths use native displ
 
 ## Run locally
 
-Keep [index.html](dist/index.html), [landscape.html](dist/landscape.html) and [lab.html](dist/lab.html) together. Open index.html in desktop Chrome with hardware acceleration enabled. All three pages run silently and offline.
+Keep [index.html](dist/index.html), [stone.js](dist/stone.js), [landscape.html](dist/landscape.html) and [lab.html](dist/lab.html) together. Open index.html in desktop Chrome with hardware acceleration enabled. All three pages run silently and offline.
 
 ## A first experiment
 

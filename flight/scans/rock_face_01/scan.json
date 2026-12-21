@@ -1,0 +1,80 @@
+{
+  "asset": "rock_face_01",
+  "name": "Rock Face 01",
+  "source": "https://polyhaven.com/a/rock_face_01",
+  "provider": "Poly Haven",
+  "authors": {
+    "Dario Barresi": "All"
+  },
+  "license": "CC0",
+  "kind": "model",
+  "variant": "2k",
+  "provider_dimensions": [
+    7108.232021331787,
+    5624.304533004761,
+    4980.4371148347855
+  ],
+  "files": [
+    {
+      "role": "entry",
+      "path": "model.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/rock_face_01/rock_face_01_2k.gltf",
+      "bytes": 2793,
+      "sha256": "5ab7fa969b57de507db72627d41f1b901e11ae406e52024b1c267c7c1caad40a"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_face_01_arm_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_01/rock_face_01_arm_2k.jpg",
+      "bytes": 2592972,
+      "sha256": "4738d73c0cd757971dcb32e52ba644b9e520173127108a342a3478a8586a805d",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "rock_face_01.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_face_01/rock_face_01.bin",
+      "bytes": 476436,
+      "sha256": "873eac0319333e92bc96ddeedf8ebf69dc3c68ff1dfe32d8c14ddc165cdb20ac"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_face_01_nor_gl_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_01/rock_face_01_nor_gl_2k.jpg",
+      "bytes": 3970196,
+      "sha256": "751749444a78cedbb0e1fcde38eb5cbb8ac30095fafec823c64f67fb7a04d8c6",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_face_01_diff_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_face_01/rock_face_01_diff_2k.jpg",
+      "bytes": 3167302,
+      "sha256": "447525a84e88138bdaecd90d6a3dd957bd81031a8652fa1809c7a3af0033f465",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 10209699,
+  "materials": [
+    {
+      "name": "rock_face_01",
+      "alpha": "OPAQUE",
+      "color": true,
+      "normal": true,
+      "roughness": true
+    }
+  ],
+  "model": {
+    "path": "model.glb",
+    "sha256": "813c109e4a1893b55de74a24fd471ac00eee3eb09f69983301cc91a8969407ec"
+  }
+}

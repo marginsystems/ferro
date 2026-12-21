@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import cliff from './scans/cliff/model.glb'
 import placements from './outcrops.json'
 import sandColor from './scans/sand/Diffuse.jpg'
 import sandNormal from './scans/sand/nor_gl.jpg'
@@ -27,18 +26,20 @@ export function clearance(x, z) {
   return y
 }
 
-export async function geology(scene, finish) {
-  const { scene: source } = await new GLTFLoader().parseAsync(cliff.buffer, '')
+async function addScan(scene, finish, bytes, id) {
+  const { scene: source } = await new GLTFLoader().parseAsync(bytes.buffer, '')
   const { geometry, material } = source.children[0]
-  material.color.setRGB(0.39, 0.42, 0.51)
+  material.color.setRGB(0.58, 0.63, 0.76)
+  material.metalness = 0
   material.normalScale.setScalar(1.08)
   material.roughness = 0.99
-  finish(material)
+  finish(material, true)
   const patches = new Map(),
     o = new T.Object3D(),
     v = new T.Vector3()
   const vertices = geometry.attributes.position
-  for (const [x, y, z, angle, sx, sy, sz] of placements) {
+  for (const [scan, x, y, z, angle, sx, sy, sz] of placements) {
+    if (scan !== id) continue
     o.position.set(x, y, z)
     o.rotation.y = angle
     o.scale.set(sx, sy, sz)
@@ -60,6 +61,14 @@ export async function geology(scene, finish) {
     mesh.castShadow = mesh.receiveShadow = true
     scene.add(mesh)
   }
+}
+
+export async function geology(scene, finish) {
+  const scans = globalThis.ferroScans
+  if (!scans || placements.some(([id]) => !scans[id]))
+    throw Error('Missing cliff scan')
+  await Promise.all(scans.map((bytes, id) => addScan(scene, finish, bytes, id)))
+  delete globalThis.ferroScans
   const maps = {
     sandColor,
     sandNormal,
@@ -80,7 +89,28 @@ export async function geology(scene, finish) {
   return maps
 }
 
+// Both the captured rock and the sculpted substrate share one mineral
+// field in metres. No texture restarts at the edge of a scan.
+export const weathering = `
+uniform sampler2D veinNoise;
+const vec3 duneColor=vec3(.068,.069,.075);
+float oxide(vec3 point){
+  vec2 plane=vec2(point.x+.57*point.z,point.y+.13*point.x-.09*point.z);
+  float seam=texture2D(veinNoise,plane*vec2(.008,.048)).g;
+  float chip=texture2D(veinNoise,plane*.127+point.zy*.044).r;
+  return smoothstep(.49,.69,.76*seam+.24*chip);
+}
+vec3 stain(float amount){
+  return mix(vec3(.78,.91,1.1),vec3(1.44,.83,.61),amount);
+}
+vec3 aerial(vec3 color,vec3 offset,vec3 sunDirection){
+  float haze=1.-exp(-length(offset)*.00033);
+  float scatter=pow(max(dot(normalize(offset),sunDirection),0.),9.);
+  return mix(color,vec3(.151,.151,.161)+vec3(.27,.19,.14)*scatter,haze);
+}
+`
 export const surfaceInputs = `
+${weathering}
 uniform vec3 exhaustA,exhaustB;
 uniform float exhaustPower;
 uniform sampler2D sandColor,sandNormal,sandArm,wallColor,wallNormal,wallArm;
@@ -96,9 +126,9 @@ void stratum(vec2 uv,vec3 tangent,vec3 bitangent,float weight,
 `
 export const strata = `
 vec3 n=inverseTransformDirection(normal,viewMatrix);
-// Retain fractured planes on rock without faceting the dunes.
+// Keep the scanned fracture detail stronger than the regular grid diagonals.
 vec3 planeNormal=normalize(cross(dFdx(worldP),dFdy(worldP)));
-n=normalize(mix(n,planeNormal,.64*smoothstep(.36,.98,rock)));
+n=normalize(mix(n,planeNormal,.14*smoothstep(.36,.98,rock)));
 vec3 w=pow(abs(n),vec3(4.));
 w/=w.x+w.y+w.z;
 vec3 wall=vec3(0.),bump=vec3(0.);
@@ -110,14 +140,17 @@ stratum(uvw.xz,X,Z,w.y,wall,bump,stoneAR);
 stratum(uvw.xy,X,Y,w.z,wall,bump,stoneAR);
 float vein=texture2D(stone,worldP.xz*.008+worldP.yy*.009).r-.5;
 // Broader fracture detail remains visible after the metre-scale maps mip out.
-vec3 block=uvw*.157+vein*.32;
+// Offset layers along the local bedding so a repeating texture cannot
+// draw a continuous straight stripe down a tall wall.
+vec3 block=uvw*.127+vein*.46;
+block.y+=.19*block.x-.14*block.z;
 vec3 fracture=vec3(0.),tint=vec3(0.);
 vec2 coarseAR=vec2(0.);
 stratum(block.zy,Z,Y,w.x,tint,fracture,coarseAR);
 stratum(block.xz,X,Z,w.y,tint,fracture,coarseAR);
 stratum(block.xy,X,Y,w.z,tint,fracture,coarseAR);
-wall=mix(wall,tint,.42);
-bump+=fracture*.85;
+wall=mix(wall,tint,.57);
+bump=.64*bump+fracture*.94;
 stoneAR=mix(stoneAR,coarseAR,.32);
 float crag=smoothstep(.035,.33,rock*(1.+vein)+max(.0,.79-n.y));
 vec2 uvSand=worldP.xz/30.;
@@ -130,15 +163,15 @@ float phase=wind*34.;
 float micro=sin(phase)*(1.-smoothstep(.4,3.,fwidth(phase)));
 float grit=texture2D(stone,worldP.xz*.16).g-.5;
 float layer=sin(worldP.y*.83+.078*worldP.x+vein*14.+2.*sin(worldP.z*.09));
-vec3 sandBase=vec3(.085,.081,.079)*(.53+dot(sandRGB,vec3(.52))+.14*vein+.09*micro+.58*grit);
-vec3 rockBase=(vec3(.012,.012,.016)+mix(wall,vec3(.19,.11,.075),.54)*vec3(.19,.32,.46))*(.89+.53*vein+.06*layer);
-float bed=worldP.y+.16*worldP.x-.075*worldP.z+vein*4.;
+vec3 sandBase=duneColor*(.53+dot(sandRGB,vec3(.52))+.14*vein+.09*micro+.58*grit);
+vec3 rockBase=(vec3(.012,.012,.016)+mix(wall,vec3(.19,.11,.075),.29)*vec3(.19,.32,.46))*(.89+.53*vein+.06*layer);
+
 float faults=texture2D(stone,worldP.xy*.041+worldP.zy*.032).g-.5;
-float iron=smoothstep(.29,1.18,sin(.37*bed+1.53*sin(.13*bed)+faults*2.)+.41*layer+faults);
+float iron=oxide(worldP);
 float fractureLight=clamp(.45+2.*(tint.r-.24)+.48*faults,.0,1.);
-rockBase*=mix(vec3(.68,.87,1.31),vec3(1.27,.91,.81),iron*fractureLight);
+rockBase*=stain(iron);
 vec3 base=mix(sandBase,rockBase,crag)*mix(.77,1.,ar.x);
-vec3 detail=mix(vec3(ripple.x+.025*micro,0.,ripple.y+.022*micro)*.34,bump*.96,crag);
+vec3 detail=mix(vec3(ripple.x+.025*micro,0.,ripple.y+.022*micro)*.34,bump*.58,crag);
 vec3 mapped=normalize(n+detail-n*dot(detail,n));
 vec3 bakedLight=texture2D(baked,atlas).rgb;
 bakedLight*=bakedLight*6.;
@@ -164,8 +197,8 @@ vec3 glint=vec3(1.,.71,.37)*sheen*(.24+1.32*grazing)*(.97-.54*rough)*visibility;
 float forwardLight=pow(max(dot(-viewDir,key),0.),3.);
 float rim=crest*visibility*sqrt(forwardLight)*grazing;
 glint+=vec3(1.,.87,.55)*rim*(1.0-.56*crag);
-float edge=smoothstep(.35,1.,crest)*pow(1.-clamp(dot(viewDir,n),0.,1.),2.);
-glint+=fractureLight*crag*visibility*vec3(.74,.52,.27)*edge*(.075+sheen)*(.6+iron);
+float edge=smoothstep(.35,1.,crest)*(.18+.82*iron)*pow(1.-clamp(dot(viewDir,n),0.,1.),2.);
+glint+=fractureLight*.56*crag*visibility*vec3(.74,.52,.27)*edge*(.06+sheen)*(.6+iron);
 outgoingLight=(base+glint)*bakedLight*(.29+.71*shadow)*(1.-.67*occlusion);
 // Lift shaded rock detail according to the baked sky and indirect irradiance.
 outgoingLight+=base*bakedLight*(1.-visibility)*(.43+crag*(.66+.32*dot(mapped,Y)));
@@ -176,7 +209,5 @@ float spill=max(dot(mapped,toA),0.)*inversesqrt(a2+.1)/(2.+a2)
            +max(dot(mapped,toB),0.)*inversesqrt(b2+.1)/(2.+b2);
 float bounce=.16*exp(-.022*min(a2,b2));
 outgoingLight+=base*vec3(.16,.43,1.)*exhaustPower*(spill+bounce);
-float dist=length(cameraPosition-worldP);
-float haze=1.-exp(-dist*.00033);
-outgoingLight=mix(outgoingLight,vec3(.151,.151,.161)+vec3(.27,.19,.14)*pow(max(dot(-viewDir,key),0.),9.),haze);
+outgoingLight=aerial(outgoingLight,worldP-cameraPosition,key);
 `

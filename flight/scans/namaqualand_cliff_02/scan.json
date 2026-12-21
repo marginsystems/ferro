@@ -1,0 +1,81 @@
+{
+  "asset": "namaqualand_cliff_02",
+  "name": "Namaqualand Cliff 02",
+  "source": "https://polyhaven.com/a/namaqualand_cliff_02",
+  "provider": "Poly Haven",
+  "authors": {
+    "Dario Barresi": "Photography",
+    "Rico Cilliers": "modeling"
+  },
+  "license": "CC0",
+  "kind": "model",
+  "variant": "2k",
+  "provider_dimensions": [
+    20229.52938079834,
+    6593.420505523682,
+    7187.2673481702805
+  ],
+  "files": [
+    {
+      "role": "entry",
+      "path": "model.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+      "bytes": 2857,
+      "sha256": "42b5aa0c33e4aab50dd04f01dc0b24a57e48043ea16cefeb8a7292e243a05630"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_02_diff_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_diff_2k.jpg",
+      "bytes": 2845716,
+      "sha256": "9618e2a42155b93189e0bac9edebcc46a6af1357f4f6ed56f79ca1714690d4f0",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_02_nor_gl_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_nor_gl_2k.jpg",
+      "bytes": 4125317,
+      "sha256": "634bc52174130d6992a7539d1f7bb923c4a103f117ab09966782c0e89eb571f6",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_02_arm_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_02/namaqualand_cliff_02_arm_2k.jpg",
+      "bytes": 2846951,
+      "sha256": "3b4d733be37186ab6b62b8ddde90f9dc439f5b42a17293f1b65844a0f0d9e02f",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "namaqualand_cliff_02.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_cliff_02/namaqualand_cliff_02.bin",
+      "bytes": 5697152,
+      "sha256": "da05a038b3a1f3b46cd8cf074d20b8d3e2b2148d30806e1feb0309e941200595"
+    }
+  ],
+  "download_bytes": 15517993,
+  "materials": [
+    {
+      "name": "drone_rock_02",
+      "alpha": "OPAQUE",
+      "color": true,
+      "normal": true,
+      "roughness": true
+    }
+  ],
+  "model": {
+    "path": "model.glb",
+    "sha256": "32b5d7bc2876c619fa1d062c8a9d0af25406120d0f5cc0dfe68e1f8daed7db05"
+  }
+}

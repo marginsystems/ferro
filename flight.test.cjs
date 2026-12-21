@@ -40,11 +40,23 @@ const fs = require('node:fs')
         errors.push(m.text())
       }
     })
+    // Playwright does not report file:// responses, so only wait for the
+    // stone.js response in live mode. Locally, a missing scan fails boot and
+    // surfaces through the pageerror check below.
+    const stones = live
+      ? p.waitForResponse(
+          (r) => new URL(r.url()).pathname.endsWith('/stone.js'),
+          { timeout: 120000 }
+        )
+      : null
     await p.goto(
       live
         ? 'https://ferro.openwebarcade.com/'
-        : 'file://' + require('path').resolve('dist/index.html')
+        : 'file://' + require('path').resolve('dist/index.html'),
+      { timeout: 120000 }
     )
+    const packaged = live ? await stones : null
+    if (live) assert.ok(packaged.ok(), 'Cliff bundle did not load')
     const g = live ? p.frameLocator('#game') : p
     await g.getByText(/AGL/).waitFor({ timeout: 90000 })
     await g.locator('canvas').click()
@@ -115,6 +127,14 @@ const fs = require('node:fs')
     await p.waitForTimeout(300)
     assert.match(await state(), /^0 M/)
     if (live) {
+      const stoneResponse = await p.request.get(packaged.url(), {
+        timeout: 120000,
+      })
+      assert.ok(stoneResponse.ok())
+      assert.ok(
+        (await stoneResponse.body()).equals(fs.readFileSync('dist/stone.js')),
+        'Production cliff scans differ from dist'
+      )
       // Large responses can be evicted from Chrome's inspector cache. Compare
       // the inline game including its embedded assets, excluding the host shim.
       const expected = fs

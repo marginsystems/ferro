@@ -10,6 +10,8 @@ const html=readFileSync('landscape/index.html','utf8').replace('<header>',tabs.r
 const license=readFileSync('node_modules/three/LICENSE','utf8')
 writeFileSync('dist/landscape.html',html.replace('<script src="./bundle.js"></script>',()=>'<script>/*'+license+'*/\n'+outputFiles[0].text+'</script>'))
 
+const stone=await build({entryPoints:['flight/stone.js'],loader:{'.glb':'binary'},bundle:true,format:'iife',minify:true,write:false,legalComments:'inline'})
+writeFileSync('dist/stone.js',stone.outputFiles[0].contents)
 const flight=await build({entryPoints:['flight/main.js'],loader:{'.bin':'binary','.jpg':'dataurl','.glb':'binary','.hdr':'binary'},bundle:true,format:'iife',minify:true,write:false,legalComments:'inline'})
 const shell=readFileSync('flight/index.html','utf8')
 writeFileSync('dist/index.html',shell.replace('<script src="./bundle.js"></script>',()=>'<script>/*'+license+'*/\n'+flight.outputFiles[0].text+'</script>'))

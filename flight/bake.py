@@ -106,68 +106,116 @@ def land(x,z):
 t=np.linspace(-900,900,769)
 x,z=np.meshgrid(t,t)
 h,k=land(x,z)
-# Feet of the scarps. The donor is a single cliff with its exposed face toward +Z.
-# Linked geometry keeps Cycles and the instanced draw on identical transforms.
+# Four unmodified Poly Haven meshes. Keep scan indices in sync with geology.js.
 import json
-bpy.ops.import_scene.gltf(filepath=str(out/'scans/cliff/model.glb'))
-source=next(obj for obj in bpy.context.selected_objects if obj.type=='MESH')
-coords=np.array([tuple(source.matrix_world@v.co) for v in source.data.vertices])
-print('scan bounds',coords.min(0),coords.max(0),flush=True)
-assert np.allclose(source.matrix_world,np.eye(4),atol=1e-4)
-# Average reflectance of the darkened desert stone, for secondary rays.
-source.data.materials.clear()
+donors=[]
 stone=bpy.data.materials.new('Iron basalt')
 stone.use_nodes=True
 stone.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(.115,.076,.061,1)
-source.data.materials.append(stone)
+for name in ('cliff','namaqualand_cliff_02','rock_face_01','rock_face_02'):
+ bpy.ops.object.select_all(action='DESELECT')
+ bpy.ops.import_scene.gltf(filepath=str(out/'scans'/name/'model.glb'))
+ source,=[ob for ob in bpy.context.selected_objects if ob.type=='MESH']
+ assert np.allclose(source.matrix_world,np.eye(4),atol=1e-4)
+ source.data.materials.clear()
+ source.data.materials.append(stone)
+ verts=np.empty(len(source.data.vertices)*3,'f')
+ source.data.vertices.foreach_get('co',verts)
+ coords=verts.reshape(-1,3)[:,[0,2,1]]*[1,1,-1]
+ # Weld split UV seams by position before identifying the open perimeter.
+ tri=np.empty(len(source.data.loops),'i')
+ source.data.loops.foreach_get('vertex_index',tri)
+ _,weld=np.unique(coords.round(5),axis=0,return_inverse=True)
+ faces=weld.ravel()[tri].reshape(-1,3)
+ edges=np.stack([faces,np.roll(faces,-1,axis=1)],-1).reshape(-1,2)
+ pairs,counts=np.unique(np.sort(edges,axis=1),axis=0,return_counts=True)
+ boundary=np.isin(weld.ravel(),pairs[counts==1])
+ print(name,'boundary',boundary.mean(),flush=True)
+ donors.append((source,coords,boundary))
+
+# Reduce the regular heightfield underneath the two hero walls.
+shoulder=np.clip((abs(x)-26)/48,0,1)*np.clip((235-abs(z-129))/85,0,1)
+h-=shoulder*np.maximum(0,h-18)*np.where(x<0,.54,.32)
+foot=np.full_like(h,-1e3)
 placements=[]
-rng=np.random.default_rng(23)
-def outcrop(x,z,width,angle,burial):
- scale=width/8.279
- if width>20: scale*=.62
- sy=scale*rng.uniform(.84,1.15)
- sz=scale*rng.uniform(1.1,1.65)
- y=(20 if z>250 else 0)+float(land(np.array(float(x)),np.array(float(z)))[0])-burial*sy
- # Move the exposed side to the selected point, keeping the deep side uphill.
+def outcrop(index,cx,base,cz,angle,width,rise,depth):
+ source,coords,boundary=donors[index]
+ low,high=coords.min(0),coords.max(0)
+ scale=np.array([width,rise,depth])/(high-low)
+ pivot=(low+high)*.5
+ pivot[1]=low[1]
+ ca,sa=cos(angle),sin(angle)
+ rotation=np.array([[ca,0,sa],[0,1,0],[-sa,0,ca]])
+ origin=np.array([cx,base,cz])-rotation@(scale*pivot)
+ dx,dy,dz=(coords*scale).T
+ u=origin[0]+ca*dx+sa*dz
+ w=origin[2]-sa*dx+ca*dz
+ e=origin[1]+dy
+ assert np.max(np.abs([u,w]))<374
+ col=np.rint((u+900)*768/1800).astype(int)
+ row=np.rint((w+900)*768/1800).astype(int)
+ # Support open-backed scans just below their actual exposed skin.
+ if rise<7:
+  # Discard talus fragments already hidden by a neighbouring wall.
+  if np.max(e-np.maximum(h[row,col],foot[row,col]))<.6: return
+ np.maximum.at(foot,(row,col),e-min(6,.24*rise))
+ if rise>10:
+  # Fill behind exposed scan borders so cut surfaces disappear into the ridge.
+  np.maximum.at(foot,(row[boundary],col[boundary]),e[boundary]+.8)
  obj=source.copy()
  s.collection.objects.link(obj)
- obj.location=(x,-z,y)
+ obj.location=(origin[0],-origin[2],origin[1])
  obj.rotation_euler=(0,0,angle)
- obj.scale=(scale,sz,sy)
- placements.append([x,y,z,angle,scale,sy,sz])
-for side in [-1,1]:
- for x,z,w in [(34,269,36),(54,225,43),(82,185,48),(68,121,50),(112,43,75),(120,-40,68),(101,-177,48),(73,-284,52)]:
-  outcrop(x*side+rng.uniform(-5,5),z+rng.uniform(-8,8),w,-side*rng.uniform(.72,1.55),rng.uniform(1.5,2.7))
- for i in range(11):
-  z=rng.uniform(-345,239)
-  x=side*rng.uniform(23,84)
-  if abs(z+135)<38:continue
-  outcrop(x,z,rng.uniform(5,18),rng.uniform(-1.6,1.6),rng.uniform(2.1,2.85))
-bpy.data.objects.remove(source,do_unlink=True)
+ obj.scale=scale[[0,2,1]]
+ placements.append([index,*origin,angle,*scale])
+
+# Position by the centre of the bounding box at its bottom, in metres.
+for row in [
+ (1,59,23,274,-1.14,73,66,48),(3,49,15,243,-1.25,47,44,38),
+ (1,91,3,202,-1.94,97,49,41),(2,94,-1,156,-1.35,53,17,40),
+ (0,45,3,205,-1.22,26,14,19),(3,67,1,183,-.83,41,21,26),
+ (1,-91,9,145,1.34,132,49,55),(3,-74,7,192,1.61,54,35,34),
+ (2,-55,14,236,1.75,71,36,43),(3,-43,31,265,1.29,41,18,28),
+ (3,-115,22,84,1.01,74,53,36),(2,-82,4,65,1.29,69,42,37),
+ (1,-105,1,2,1.8,121,48,52),(0,-67,0,-21,.85,46,23,27),
+ (2,-83,5,-89,1.45,90,48,43),(3,-60,1,-118,.56,42,31,25),
+ (1,154,4,-125,-1.05,80,31,47),(2,132,2,-103,-1.14,49,27,41),
+ (3,-104,3,-205,1.09,80,37,42),(2,108,2,-246,-1.51,84,37,35),
+ (1,-107,0,-288,1.8,117,31,47)]:
+ outcrop(*row)
+# Small talus fans cluster against the feet of the escarpments.
+rng=np.random.default_rng(31)
+for cx,cz in [(-58,137),(-41,211),(-62,65),(-44,-111),(40,216),(61,174),(90,-84),(-79,-208)]:
+ for j in range(5):
+  size=rng.uniform(2.5,9.5)
+  px,pz=cx+rng.uniform(-8,8),cz+rng.uniform(-13,13)
+  row,col=np.rint((np.array([pz,px])+900)*768/1800).astype(int)
+  y=max(h[row,col],foot[row,col])
+  outcrop([0,2,3][j%3],px,y-.18*size,pz,-np.sign(cx)*rng.uniform(.25,2.1),size,.53*size,.72*size)
+for source,_,_ in donors: bpy.data.objects.remove(source,do_unlink=True)
 (out/'outcrops.json').write_text(json.dumps(placements,indent=1)+'\n')
-print('Outcrops',len(placements),flush=True)
-
-
-# Build the underlying talus from each scan's real footprint. Close gaps on
-# steep dunes by spreading a slope-limited apron out from its upper surface.
-x,z=np.meshgrid(t,t)
-foot=np.full_like(h,-1e3)
-for cx,cy,cz,angle,sx,sy,sz in placements:
- u,w,e=coords.T*np.array([sx,-sz,sy])[:,None]
- col=np.rint((cx+u*cos(angle)+w*sin(angle)+900)*768/1800).astype(int)
- row=np.rint((cz+w*cos(angle)-u*sin(angle)+900)*768/1800).astype(int)
- np.maximum.at(foot,(row,col),cy+e-min(2.7,.75*sy))
-for i in range(18):
- foot=np.maximum.reduce([foot,*[np.roll(foot,d,axis)-1.83 for d in [-1,1] for axis in [0,1]]])
-foot+=.54*noise(x,z,3)
+# Propagate a slope-limited apron in eight directions. The resistance
+# varies with eroded rock beds rather than following the grid axes.
+core=foot.copy()
+erosion=noise(x,z,9)*.42+noise(x,z,4)*.26+noise(x,z,19)*.14
+drop=np.clip(3.38+erosion,2.21,4.85)
+for i in range(32):
+ for dx,dz in [(1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)]:
+  shifted=np.roll(foot,(dx,dz),(1,0))
+  np.maximum(foot,shifted-drop*np.hypot(dx,dz),out=foot)
+# Break smooth fall lines with weathered relief. Preserve the contact rim.
+rough=noise(x,z,7)*1.48+noise(x,z,3)*.88+noise(x,z,2)*.41
+foot+=rough*np.clip((foot-core)/5,0,1)+.37*noise(x,z,3)
+kink=np.maximum(0,foot-h)
+foot-=np.clip((kink-3)/12,0,1)*np.clip((foot-core)/10,0,1)*np.abs(noise(x,z,10))*2.2
 k=np.maximum(k,np.clip((foot-h+1)*.38,0,1))
 h=np.maximum(h,foot)
 ground=np.stack([x,h,z,k],-1)
 u,v=np.meshgrid(np.linspace(0,2*pi,97),np.linspace(-.32,pi+.32,241))
-r=11+3*sin(5*v+.5)+1.6*sin(13*v)+noise(19*cos(u),115*v,5)+.83*noise(22*sin(u),91*v,2)+.52*noise(28*cos(u),82*v,1)
+r=10+2.6*sin(5*v+.5)+1.6*sin(13*v)+noise(19*cos(u),115*v,5)+.83*noise(22*sin(u),91*v,2)+.52*noise(28*cos(u),82*v,1)
 r+=20*np.clip(1-1.9*sin(v),0,1)
 r+=1.45*np.arctan(3*sin(19*v+1.6*sin(u)))+3*cos(3*v)
-r+=np.maximum(0,cos(u))*(8*sin(v)**8+5*sin(v*7))
+r+=np.maximum(0,cos(u))*(4*sin(v)**8+3*sin(v*7))
 arch=np.stack([37+(86+r*cos(u))*cos(v),2+(51+r*cos(u))*sin(v),-135+r*sin(u)+8*sin(3*v),u*0+1],-1)
 np.concatenate([a.reshape(-1,4) for a in [ground,arch]]).astype('<f4').tofile(out/'basin.bin')
 

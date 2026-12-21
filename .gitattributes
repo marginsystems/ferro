@@ -7,3 +7,4 @@ flight/*.hdr binary
 flight/*.glb binary
 flight/scans/**/*.glb binary
 flight/sky/*.hdr binary
+dist/stone.js binary linguist-generated=true

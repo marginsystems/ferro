@@ -1,7 +1,13 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { geology, clearance, surfaceInputs, strata } from './geology.js'
+import {
+  weathering,
+  geology,
+  clearance,
+  surfaceInputs,
+  strata,
+} from './geology.js'
 import stoneURL from './stone.jpg'
 import basin from './basin.bin'
 import sand from './sand.bin'
@@ -85,6 +91,7 @@ function surface(cols, rows, start, bytes, size, stone, pos, maps) {
     Object.assign(s.uniforms, {
       ...maps,
       stone: { value: stone },
+      veinNoise: { value: stone },
       baked: { value: baked },
       shipPos: { value: pos },
       key: { value: sun },
@@ -194,7 +201,16 @@ function volume(i) {
 }
 const direction = volume(0),
   light = volume(1)
-function finish(m) {
+// Sample the same terrain grid as flight clearance, without the scan tops.
+const heights = new Uint16Array(N * N)
+for (let i = 0; i < heights.length; i++)
+  heights[i] = T.DataUtils.toHalfFloat(data[4 * i + 1])
+const floorMap = new T.DataTexture(heights, N, N, T.RedFormat, T.HalfFloatType)
+floorMap.magFilter = floorMap.minFilter = T.LinearFilter
+floorMap.needsUpdate = true
+const veinNoise = { value: null }
+function finish(m, rock = false) {
+  m.customProgramCacheKey = () => (rock ? 'stone' : 'ship')
   for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap])
     t.anisotropy = 16
   m.envMapIntensity = 0.65
@@ -203,6 +219,31 @@ function finish(m) {
       directionVolume: { value: direction },
       lightVolume: { value: light },
     })
+    if (rock) {
+      s.uniforms.floorMap = { value: floorMap }
+      s.uniforms.veinNoise = veinNoise
+      s.uniforms.rockSun = { value: sun }
+      s.fragmentShader = s.fragmentShader
+        .replace('void main() {', weathering + 'void main() {')
+        .replace(
+          '#include <opaque_fragment>',
+          'outgoingLight=aerial(outgoingLight,probePoint-cameraPosition,rockSun);\n#include <opaque_fragment>'
+        )
+      s.fragmentShader =
+        'uniform vec3 rockSun;uniform sampler2D floorMap;\n' +
+        s.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+       #include <color_fragment>
+       float separation=probePoint.y-texture2D(floorMap,((probePoint.xz+900.)*(768./1800.)+.5)/769.).r;
+       float exposed=smoothstep(-.15,1.65,separation);
+       float reflectance=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+       vec3 mineral=(mix(diffuseColor.rgb,vec3(reflectance),.54)*.78+vec3(.009,.009,.011))*stain(oxide(probePoint));
+       float upward=max(0.,inverseTransformDirection(normalize(vNormal),viewMatrix).y);
+       diffuseColor.rgb=mix(mineral,duneColor,upward*(1.-exposed))*(.63+.37*exposed);
+      `
+        )
+    }
     s.vertexShader =
       'varying vec3 probePoint;\n' +
       s.vertexShader.replace(
@@ -229,6 +270,11 @@ function finish(m) {
    float sunlit=smoothstep(.12,1.55,a.a);
    reflectedLight.directDiffuse*=mix(.16,.80,sunlit);
    reflectedLight.directSpecular*=mix(.21,1.,sunlit);
+   ${
+     rock
+       ? `reflectedLight.indirectDiffuse+=material.diffuseColor*vec3(.105,.14,.205)*(.45+.55*upward)*exposed;`
+       : ''
+   }
   `
       )
   }
@@ -248,6 +294,7 @@ export async function create(scene, craft) {
     exhaustB: { value: exhaustB },
     exhaustPower,
   })
+  veinNoise.value = stone
   stone.wrapS = stone.wrapT = T.RepeatWrapping
   stone.anisotropy = 16
   const hdr = new HDRLoader().parse(sky.buffer)
