@@ -19,31 +19,72 @@ module.exports=async(browser,url)=>{
  await p.goto(url)
  const result=await require('esbuild').build({stdin:{resolveDir:__dirname,contents:`
  import * as T from 'three/webgpu'
- import {simulation,count} from './landscape/physics.js'
- import {makeWorld} from './landscape/world.js'
+ import {simulation,body,field,pair} from './landscape/physics.js'
+ import {Fn,instancedArray,vec3,vec4} from 'three/tsl'
  window.compare=async()=>{
   const renderer=new T.WebGPURenderer()
   await renderer.init()
-  const sim=simulation(makeWorld(new T.Scene()))
-  async function step(k){
-   renderer.compute(sim.seed)
-   sim.clock.value.set(.02,.02,k,0)
-   renderer.compute(sim.passes)
-   return new Float32Array(await renderer.getArrayBufferAsync(sim.vel.value))
+  const read=async buffer=>new Float32Array(await renderer.getArrayBufferAsync(buffer.value))
+  const probes=instancedArray(8,'vec4')
+  const probe=Fn(()=>{
+   const d=vec4(0,2,0,.004),p=vec3(0,0,0),b=vec3(0,.001,0)
+   probes.element(0).assign(vec4(field(p,d),0))
+   probes.element(1).assign(vec4(body(p,d),0))
+   probes.element(2).assign(vec4(body(p,vec4(0,2,0,-.004)),0))
+   probes.element(3).assign(vec4(body(p,vec4(0,2,0,0)),0))
+   probes.element(4).assign(pair(vec3(.05,0,0),p,b,b))
+   probes.element(5).assign(pair(vec3(0,.05,0),p,b,b))
+   probes.element(6).assign(pair(vec3(0,-.05,0),p,b,b))
+   probes.element(7).assign(vec4(body(vec3(1,0,0),d),0))
+  })().compute(1,[1])
+  renderer.compute(probe)
+  const values=Array.from(await read(probes))
+  const sim=simulation()
+  renderer.compute(sim.seed)
+  async function measure(steps,power){
+   sim.drive.value.w=power
+   for(let i=0;i<steps;i++){
+    renderer.compute(sim.passes)
+    if(i%32===31)await renderer.backend.device.queue.onSubmittedWorkDone()
+   }
+   const p=await read(sim.pos),v=await read(sim.vel)
+   let high=0,near=0,neighbors=0,maxY=0,minR=Infinity
+   for(let i=0;i<p.length;i+=4){
+    const r=Math.hypot(p[i],p[i+1]-2,p[i+2])
+    if(p[i+1]>.25)high++
+    if(r<1.521)near++
+    if(v[i+3]>0)neighbors++
+    maxY=Math.max(maxY,p[i+1])
+    minR=Math.min(minR,r)
+   }
+   return {high,near,neighbors,maxY,minR,count:p.length/4,finite:p.every(Number.isFinite)&&v.every(Number.isFinite)}
   }
-  const a=await step(0),b=await step(1)
-  let neighbors=0,changed=0
-  for(let i=0;i<b.length;i+=4){
-   if(b[i+3]>0)neighbors++
-   if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>1e-5)changed++
-  }
+  const zero=await measure(1,0)
+  renderer.compute(sim.seed)
+  const on=await measure(420,.004)
+  const off=await measure(1000,0)
   renderer.dispose()
-  return {count:b.length/4,neighbors,changed,finite:a.every(Number.isFinite)&&b.every(Number.isFinite)}
+  return {values,zero,on,off}
  }`},loader:{'.bin':'binary'},bundle:true,write:false})
  await p.addScriptTag({content:result.outputFiles[0].text})
- const data=await p.evaluate(()=>window.compare())
- console.log('Pair forces off vs on',data)
- assert(data.count===2097152&&data.finite&&data.neighbors>1e6&&data.changed>1e6)
+ const {values:v,zero,on,off}=await p.evaluate(()=>window.compare())
+ console.log('GPU field checks',v,zero,on,off)
+ const close=(a,b)=>assert(Math.abs(a-b)<1e-4*Math.max(1,Math.abs(b)),a+' vs '+b)
+ const B=.004*(1.5/2)**3,muRho=4*Math.PI*1e-7*7870
+ close(v[1]*1e6,B*1e6)
+ close(v[5],9*B*B/(.002*muRho)*1000-800)
+ close(v[9],v[5])
+ close(v[13],-800)
+ close(v[16],1.125*.038**3/(muRho*.05**4))
+ close(v[21],-2*v[16])
+ close(v[25],-v[21])
+ // Independent gradient from finite differences of magnetic energy per mass.
+ const energy=(x,y)=>{const r=Math.hypot(x,y-2);return 1.5e6/muRho*(.002*(1.5/r)**3)**2*(1+3*((y-2)/r)**2)}
+ const h=.00001
+ close(v[28],(energy(1+h,0)-energy(1-h,0))/(2*h))
+ close(v[29],(energy(1,h)-energy(1,-h))/(2*h)-800)
+ for(const data of [zero,on,off])assert(data.count===2097152&&data.finite&&data.neighbors>1e6&&data.minR>=1.5189)
+ assert(zero.high===0&&on.near>0&&on.high>100&&off.high<on.high*.1)
  assert.deepEqual(errors,[])
  await p.close()
 }

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {storage,Fn,wgslFn,vec4,positionGeometry,instanceIndex,cameraProjectionMatrix,cameraViewMatrix,cameraPosition,varying,uv,normalWorld,positionWorld,Discard} from 'three/tsl'
-import {count} from './physics.js'
+import {count,radius} from './physics.js'
 import relief from '../physics/lunar.bin'
 
 const hash=wgslFn(`fn noise21(p:vec2f)->f32{
@@ -38,31 +38,9 @@ export function makeWorld(scene){
  sky.colorNode=eclipse(positionWorld.sub(cameraPosition).normalize())
  const dome=new T.Mesh(new T.SphereGeometry(420,40,24),sky)
  dome.renderOrder=4;scene.add(dome)
- const data=new Float32Array(1024*1024*4)
- const {sin,cos,abs,exp,pow}=Math
+ const {sin,cos,abs}=Math
  const raw=new Uint16Array(relief.buffer,relief.byteOffset,512*512)
- function h(x,z){
-  const r=Math.hypot(x,z)
-  const dunes=.49*sin(.64*z+.7*sin(x*.53))+.24*sin(x*1.1+z*.48)+.16*sin(x*.8+z*1.48)
-  const ripple=.043*sin(z*8.3+sin(x*.8)*4.+2.*sin(z*.85+x*.3))+.013*cos(x*15.-z*11.)
-  const edge=Math.max(0,r-13)
-  return dunes+ripple+Math.min(2.9,.035*edge*edge)*(1+.5*sin(x*.48-z*.54))
- }
- for(let i=0;i<1024**2;i++){
-  const x=(i%1024+.5)/25.6-20,z=((i>>10)+.5)/25.6-20
-  const ph=x*.74+.66*sin(z*.49)
-  const stria=sin(13.*x+5*sin(z*1.6)+sin(x*4.))*sin(12.*z+1.8*sin(x*3.))
-  data[4*i]=h(x,z)
-  data[4*i+1]=(.085+.52*pow(abs(stria),4))*(1+.76*sin(ph*3.+z*1.6))
-  data[4*i+2]=ph
-  data[4*i+3]=sin(x*1.19+z*1.41)
- }
- const terrain=new T.DataTexture(data,1024,1024,T.RGBAFormat,T.FloatType)
- terrain.needsUpdate=true
- const geo=new T.PlaneGeometry(40,40,384,384).rotateX(-Math.PI/2)
- const p=geo.attributes.position
- for(let i=0;i<p.count;i++)p.setY(i,h(p.getX(i),p.getZ(i))-.065)
- geo.computeVertexNormals()
+ const geo=new T.PlaneGeometry(40,40).rotateX(-Math.PI/2)
  const ore=new T.MeshStandardNodeMaterial({color:0x171922,roughness:.6,metalness:.5})
  scene.add(new T.Mesh(geo,ore))
  const light=new T.DirectionalLight(0xffc390,3);light.position.set(12,5,-19)
@@ -90,7 +68,7 @@ export function makeWorld(scene){
   m.colorNode=shade(normalWorld,positionWorld)
   scene.add(new T.Mesh(g,m))
  }
- return terrain
+
 }
 
 const glitter=wgslFn(`fn shine(sampleP:vec4f,eye:vec3f,seed:f32)->vec3f{
@@ -112,20 +90,38 @@ const glitter=wgslFn(`fn shine(sampleP:vec4f,eye:vec3f,seed:f32)->vec3f{
  return mix(c,vec3f(.32,.148,.08),smoothstep(13.,48.,length(eye-p))*.52);
 }`)
 export function grains(scene,sim){
+ const metal=new T.MeshStandardNodeMaterial({color:0x3a4250,metalness:.56,roughness:.27})
+ const finish=wgslFn(`fn finish(n:vec3f,p:vec3f,eye:vec3f)->vec3f{
+  let v=normalize(eye-p);
+  let r=reflect(-v,n);
+  let sky=vec3f(.19,.34,.56)*(.08+.42*smoothstep(.1,1.,r.y));
+  let bed=vec3f(.23,.115,.066)*smoothstep(0.,.55,-r.y);
+  let strip=exp(-abs(r.y-.055)*42.);
+  return (sky+bed+vec3f(.3,.51,.88)*strip)*(.38+pow(1.-abs(dot(n,v)),3.));
+ }`)
+ metal.emissiveNode=finish(normalWorld,positionWorld,cameraPosition)
+ const sphere=new T.Mesh(new T.SphereGeometry(radius,128,80),metal)
+ scene.add(sphere)
+ const copper=new T.MeshStandardNodeMaterial({emissive:0x7b3618,color:0xb55929,roughness:.32,metalness:.46})
+ for(const y of [-.12,0,.12]){
+  const ring=new T.Mesh(new T.TorusGeometry(Math.sqrt(radius*radius-y*y),.009,8,192),copper)
+  ring.rotation.x=Math.PI/2;ring.position.y=y;sphere.add(ring)
+ }
  const g=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
  g.instanceCount=count
  const m=new T.MeshBasicNodeMaterial()
  const p=storage(sim.pos.value,"vec4",count).toReadOnly().element(instanceIndex)
  const rand=wgslFn(`fn rand(i:u32)->f32{return f32((i*2654435769u) >> 8u)/16777216.;}`)
  const random=rand(instanceIndex)
- const orient=wgslFn(`fn orient(q:vec2f,p:vec3f,dx:f32,r:f32)->vec2f{
-  let a=(r-.5)*1.5+atan2(p.y,dx);
+ const magnetic=storage(sim.moments.value,"vec4",count).toReadOnly().element(instanceIndex)
+ const orient=wgslFn(`fn orient(q:vec2f,b:vec3f,r:f32)->vec2f{
+  let a=select(6.28*r,atan2(-b.x,b.y+1.e-12),length(b)>.00001);
   return vec2f(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
  }`)
  m.vertexNode=Fn(()=>{
   const q=cameraViewMatrix.mul(vec4(p.xyz,1)).toVar()
-  const scale=random.mul(.032).add(.023)
-  q.xy.addAssign(orient(positionGeometry.xy,p.xyz,p.x.sub(sim.drive.x),random).mul(scale))
+  const scale=random.mul(.007).add(.019)
+  q.xy.addAssign(orient(positionGeometry.xy,cameraViewMatrix.mul(vec4(magnetic.xyz,0)).xyz,random).mul(scale))
   return cameraProjectionMatrix.mul(q)
  })()
  const slope=varying(random)
@@ -139,4 +135,5 @@ export function grains(scene,sim){
   return vec4(lit.mul(facet).mul(r.mul(-.32).add(1)),1)
  })()
  const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;scene.add(mesh)
+ return sphere
 }

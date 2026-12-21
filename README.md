@@ -2,23 +2,25 @@
 
 [Play on Open Web Arcade](https://ferro.openwebarcade.com/) · [Listing](https://openwebarcade.com/games/ferro) · [Concept studies](concepts/)
 
-![Iron arches under an eclipse](cover.jpg)
+![Iron lifting beneath a magnetic sphere](cover.jpg)
 
-Move the pointer to sweep a magnetic disturbance across 2,097,152 iron grains. Press Space to drop the suspended iron. Drag to orbit and scroll to zoom. F toggles the close view, P freezes time, H hides the controls and R resets the scene. Desktop WebGPU required.
+Press F to follow the underside of the sphere. Move the pointer to steer, tap Q to lower or E to raise, and press Space to switch power. Drag to orbit and scroll to zoom. P pauses, H hides the overlay and R resets. Desktop WebGPU required. Each rendered frame advances 50 microseconds of simulation time unless paused.
 
 ## Magnetic landscape
 
-[Three.js r187](https://github.com/mrdoob/three.js/releases/tag/r187) runs the scene with WebGPURenderer. The [TSL fluid example](https://github.com/mrdoob/three.js/blob/r187/examples/webgpu_compute_particles_fluid.html) illustrates how to break particle interactions into GPU passes. Here TSL schedules compute kernels with WGSL functions for the force laws. All positions and velocities remain on the GPU.
+Two layers of 38 µm iron spheres cover a 40 mm square tray in vacuum. The source is a kinematically driven, uniformly magnetized sphere of radius 1.5 mm with its axis vertical. Its polar surface field switches between 4 mT and zero. The starting gap is 0.5 mm. The scenery is decorative.
 
-Each step clears a 256 × 112 × 256 grid and an orthographic light depth map. Atomic linked lists bin the particles. Each grain visits up to 12 entries in its own cell, applying soft contact and a tapered parallel dipole approximation. A shifted grid samples different neighbors over time. Integration runs separately so the force pass reads a consistent position snapshot. The same buffers drive instanced shard silhouettes, solar occlusion and HDR bloom. Display resolution and population stay fixed at the chosen viewport and device scale.
+Outside the sphere the [dipole field](https://www.phys.ufl.edu/~thorn/homepage/emlectures1.pdf#page=58) is B = (Bpole/2)(R/r)³(3 nᵧ n − ŷ), with n pointing from source center to grain. In the high-permeability sphere limit the induced moment is 3VB/μ₀. The external acceleration is 3∇|B|²/(2μ₀ρ) with ρ = 7870 kg/m³. Gravity adds 0.8 m/s² downward. The shader converts acceleration to mm/s². No force refers to a target shape or a grain's starting position.
 
-This is a visual experiment. Three curved force bands, animated excitation, damping and springs back to each grain's source patch shape the landscape. The arches are prescribed. They do not follow from a measured coil, and grains have no simulated rotational inertia. Limited sampling misses contacts and can violate momentum conservation. Large steps can allow overlap. The step is capped at 35 ms and heavy frames slow simulated time. The smaller lab below has a separate, more detailed model.
+Three.js r187 TSL and WGSL compute the external field, bin all 2,097,152 positions, accumulate pair forces from a common snapshot and integrate with semi-implicit Euler. The grid visits 27 cells, hashing vertical bins modulo 16. Distance checks reject distant entries. Dipole forces use both induced moments, soften at contact, and taper between 62 and 76 µm. Linear spring contacts have normal damping and friction limited by the normal force. The tray and sphere project penetrations out and damp tangential slip. There is no fluid drag.
+
+This is an idealized experiment. The external source alone induces the moments. The model omits mutual induction, long-range grain fields, hysteresis, adhesion, rotational inertia and irregular contact shapes. The renderer aligns faceted sprites to the projected field. Contact parameters are illustrative and soft grains can overlap. Very dense bins can exceed the 128-entry traversal bound and miss pairs. Atomic ordering can change exact outcomes.
 
 ## Terrain and attribution
 
 Elevation data courtesy of NASA/GSFC/LRO/LOLA, Michael K. Barker, [A New View of the Lunar South Pole from LOLA](https://pgda.gsfc.nasa.gov/products/90). Run `uv run --with rasterio python physics/lunar.py` to extract a 1024 × 1024 window at column 20480, row 18432 of LDEM_83S_10MPP_ADJ.TIF. The script averages 2 × 2 pixels and stores decimetres relative to −2100 m in physics/lunar.bin. The build embeds both binary tables.
 
-Nysa IV is fictional. The distant ridges sample differences in lunar relief. Foreground dunes are procedural.
+Nysa IV is fictional. The distant ridges sample differences in lunar relief. The foreground is the flat tray.
 
 ## Lab views
 
@@ -54,7 +56,7 @@ One unit is 0.64 mm. Gravity is 0.8 m/s² downward. The integrator targets real 
 
 ## Rebuild and verify
 
-Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from landscape/ and src/. Run `npm test` with Google Chrome installed. The tests exercise the landscape controls, a one-step GPU comparison with and without pair forces, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
+Run `npm ci && npm run build` with Node.js 22 or later to rebuild both pages from landscape/ and src/. Run `npm test` with Google Chrome installed. The tests exercise the landscape controls, axial and off-axis field gradients, polarity reversal, dipole attraction and repulsion, full-bed pickup and release, reset, lab view switching and stability at rest. The test verifies the mute flag before navigation. It checks the grain count, finite state, pickup, release, recapture and pause, and switches to the thin bed. The readback hook only exists in the test process. Atomic insertion order can change contact summation and exact counts. An isolated filing test runs the production integration kernel and checks free-fall acceleration. Neither test validates material constants.
 
 ## Credits and license
 
