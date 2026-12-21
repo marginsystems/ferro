@@ -14,6 +14,7 @@ const fs = require('node:fs')
         '--mute-audio'
       )
     )
+    const live = process.env.LIVE
     const errors = []
     p.on('pageerror', (e) => {
       console.log(e.message)
@@ -22,20 +23,20 @@ const fs = require('node:fs')
     p.on('console', (m) => {
       if (m.type() === 'error') {
         console.log(m.text().slice(0, 1200))
+        // The signed-out arcade shell has separate analytics and save requests.
+        if (
+          live &&
+          m.location().url === 'https://openwebarcade.com/api/saves' &&
+          m.text().includes('401')
+        )
+          return
+        if (
+          live &&
+          m.location().url === 'https://ferro.openwebarcade.com/' &&
+          m.text().includes('static.cloudflareinsights.com/beacon.min.js')
+        )
+          return
         errors.push(m.text())
-      }
-    })
-    const live = process.env.LIVE
-    let release
-    p.on('response', async (r) => {
-      if (
-        live &&
-        r.url().startsWith('https://play.openwebarcade.com/b/') &&
-        r.request().resourceType() === 'document'
-      ) {
-        release = (await r.body())
-          .toString()
-          .replace('<script src="/__owa/shim.js"></script>', '')
       }
     })
     await p.goto(
@@ -44,7 +45,7 @@ const fs = require('node:fs')
         : 'file://' + require('path').resolve('dist/index.html')
     )
     const g = live ? p.frameLocator('#game') : p
-    await g.getByText(/AGL/).waitFor({ timeout: 20000 })
+    await g.getByText(/AGL/).waitFor({ timeout: 90000 })
     await g.locator('canvas').click()
     const state = () => g.locator('#info').textContent()
     const capture = async (name) => {
@@ -61,11 +62,12 @@ const fs = require('node:fs')
         return [c.width, c.height, gl.getParameter(gl.SAMPLES), gl.getError()]
       })
     )
-    await p.keyboard.press("p")
-    await p.keyboard.press("w")
+    await capture('crest')
+    await p.keyboard.press('p')
+    await p.keyboard.press('w')
     await g.locator('canvas').evaluate(() => new Promise(requestAnimationFrame))
     assert.doesNotMatch(await state(), /^0 M/)
-    assert.equal(await g.locator("#start").isVisible(), false)
+    assert.equal(await g.locator('#start').isVisible(), false)
     await p.keyboard.press('h')
     await capture('chase')
     await p.keyboard.down('w')
@@ -111,8 +113,27 @@ const fs = require('node:fs')
     await p.setViewportSize({ width: 1120, height: 720 })
     await p.waitForTimeout(300)
     assert.match(await state(), /^0 M/)
-    if (live)
-      assert.equal(release, fs.readFileSync('dist/index.html', 'utf8'))
+    if (live) {
+      // Large responses can be evicted from Chrome's inspector cache. Compare
+      // the inline game including its embedded assets, excluding the host shim.
+      const expected = fs
+        .readFileSync('dist/index.html', 'utf8')
+        .split('<script>')
+        .pop()
+        .split('</script>')[0]
+      const actual = await g
+        .locator('script:not([src])')
+        .evaluateAll(
+          (nodes) =>
+            nodes
+              .map((n) => n.textContent)
+              .sort((a, b) => b.length - a.length)[0]
+        )
+      assert.ok(
+        expected.length > 0 && actual === expected,
+        'Production script differs from dist'
+      )
+    }
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

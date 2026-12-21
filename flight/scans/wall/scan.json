@@ -1,0 +1,54 @@
+{
+  "asset": "cliff_side",
+  "name": "Cliff Side",
+  "source": "https://polyhaven.com/a/cliff_side",
+  "provider": "Poly Haven",
+  "authors": {
+    "James Ray Cock": "Photography",
+    "Jenelle van Heerden": "Processing",
+    "Dario Barresi": "Photography"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    1830.0000429153442,
+    1830.0000429153442
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cliff_side/cliff_side_diff_2k.jpg",
+      "bytes": 3387348,
+      "sha256": "bc6f92d72eb6383ecc3a1094ed9f5b37efb36ccf83cf29699bb5990e6775afee",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cliff_side/cliff_side_nor_gl_2k.jpg",
+      "bytes": 3585856,
+      "sha256": "eec5c0bb3daa1ad72f0f9c1d19caf78e84dfedcf3283b35b5a5dcf163718025f",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cliff_side/cliff_side_arm_2k.jpg",
+      "bytes": 2130381,
+      "sha256": "4c7eda3983f14892717baea852690840e6b4f6e7f30fb95f4f2c7c25b1856230",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 9103585
+}

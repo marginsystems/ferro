@@ -76,4 +76,4 @@ Run `npm ci && npm run build` with Node.js 22 or later to rebuild all pages from
 
 ## Credits and license
 
-MIT. The renderer, geometry and material generation are self-contained. The cover is a Chrome screenshot of the flight above the Nysa IV basin. The landscape bundle includes Three.js under its MIT license. The AI-generated preproduction images and prompts in concepts/ are visual references only. No external game assets are loaded.
+Ferro code and original artwork use the MIT license. Three.js is MIT licensed and its license is embedded in both Three.js pages. The flight build bundles three CC0 assets from Poly Haven. See the [flight asset credits](flight/README.md#asset-credits) for authors, sources and modifications. The cover is an in-game Chrome capture. The AI-generated concepts are design references only.

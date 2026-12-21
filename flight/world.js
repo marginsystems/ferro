@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { geology, clearance, surfaceInputs, strata } from './geology.js'
 import stoneURL from './stone.jpg'
 import basin from './basin.bin'
 import sand from './sand.bin'
@@ -11,7 +12,7 @@ import model from './kestrel.glb'
 
 const data = new Float32Array(basin.buffer),
   N = 769
-export const sun = new T.Vector3(0.88, 0.24, -0.49).normalize()
+export const sun = new T.Vector3(0.64, 0.23, -0.82).normalize()
 export function height(x, z) {
   const u = T.MathUtils.clamp(((x + 900) * 768) / 1800, 0, 767.999)
   const v = T.MathUtils.clamp(((z + 900) * 768) / 1800, 0, 767.999)
@@ -22,44 +23,14 @@ export function height(x, z) {
     r = data[i + 4],
     d = data[i + 4 * N],
     e = data[i + 4 * N + 4]
-  return a + b <= 1
-    ? h + (r - h) * a + (d - h) * b
-    : e + (d - e) * (1 - a) + (r - e) * (1 - b)
+  return Math.max(
+    clearance(x, z),
+    a + b <= 1
+      ? h + (r - h) * a + (d - h) * b
+      : e + (d - e) * (1 - a) + (r - e) * (1 - b)
+  )
 }
-const terrainShader = `
-vec2 coord=vec2(worldP.x+.63*worldP.y,worldP.z+.77*worldP.y);
-vec3 grain=texture2D(stone,coord*.017).rgb-.5;
-float grit=texture2D(stone,coord*.13).g-.5;
-float phase=coord.y*31.+coord.x*6.+grain.r*16.;
-float wind=sin(phase+5.*sin(coord.x*.57+coord.y*.42))*(1.-smoothstep(.45,3.,fwidth(phase)));
-float layer=worldP.y*3.2+coord.x*.16+grain.r*10.;
-float strata=sin(layer)*(1.-smoothstep(1.,4.,fwidth(layer)));
-float crag=smoothstep(.04,.37,rock+grain.r*.58*min(rock*6.,1.));
-vec3 base=mix(vec3(.064,.066,.083)*(1.+grain.r*.47+wind*.077+grit*.97),
- vec3(.106,.064,.052)*max(.18,1.+1.85*grain.r+.23*strata+1.18*grain.g+grit*1.6),crag);
-vec3 bakedLight=texture2D(baked,atlas).rgb;
-bakedLight*=bakedLight*4.;
-// Static shadows already live in the atlas. Restrict the moving mask to
-// the projected spacecraft footprint on sunlit texels.
-vec3 offset=worldP-shipPos;
-float radiusFromAxis=length(offset-key*dot(offset,key));
-float shadow=mix(1.,getShadowMask(),(1.-smoothstep(4.,6.,radiusFromAxis))*smoothstep(.18,.47,bakedLight.r));
-float occlusion=exp(-dot(worldP-shipPos,worldP-shipPos)*.069);
-vec3 viewDir=normalize(cameraPosition-worldP);
-vec3 n=inverseTransformDirection(normal,viewMatrix);
-vec3 halfDir=normalize(viewDir+key);
-vec3 facet=normalize(cross(dFdx(worldP),dFdy(worldP)));
-n=normalize(mix(n,facet,.84*crag));
-float facing=dot(n,key);
-float rough=texture2D(stone,coord*.08+grain.r*.012).r-.5;
-bakedLight*=mix(1.,clamp(.87+1.1*(facing-.13)+rough*1.2,.28,1.75),crag);
-float glint=pow(max(dot(n,halfDir),0.),23.)*max(.0,.13+grain.g*.31+grit*.39+wind*.05);
-outgoingLight=(base+glint*vec3(1.,.68,.4))*bakedLight*(.26+.74*shadow)*(1.-.67*occlusion);
-float dist=length(cameraPosition-worldP);
-float haze=1.-exp(-dist*.00024);
-outgoingLight=mix(outgoingLight,vec3(.206,.175,.185)+vec3(.58,.31,.18)*pow(max(dot(-viewDir,key),0.),6.),haze);
-`
-function surface(cols, rows, start, bytes, size, stone, pos) {
+function surface(cols, rows, start, bytes, size, stone, pos, maps) {
   const g = new T.BufferGeometry(),
     uv = [],
     indices = []
@@ -79,6 +50,22 @@ function surface(cols, rows, start, bytes, size, stone, pos) {
   g.setIndex(indices)
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.computeVertexNormals()
+  // Signed height curvature. The arch uses its normal map alone.
+  const crests = new Float32Array(cols * rows)
+  if (!start) {
+    const y = (i) => data[i * 4 + 1]
+    for (let row = 1; row < rows - 1; row++) {
+      for (let x = 1; x < cols - 1; x++) {
+        const i = row * cols + x
+        crests[i] = T.MathUtils.clamp(
+          4 * y(i) - y(i - 1) - y(i + 1) - y(i - cols) - y(i + cols),
+          0,
+          1
+        )
+      }
+    }
+  }
+  g.setAttribute('convexity', new T.BufferAttribute(crests, 1))
   const rgba = new Uint8Array(size * size * 4)
   for (let i = 0, j = 0; i < bytes.length; ) {
     rgba[j++] = bytes[i++]
@@ -95,19 +82,20 @@ function surface(cols, rows, start, bytes, size, stone, pos) {
   const mat = new T.MeshLambertMaterial()
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
+      ...maps,
       stone: { value: stone },
       baked: { value: baked },
       shipPos: { value: pos },
       key: { value: sun },
     })
     const vary =
-      'varying vec3 worldP; varying vec2 atlas; varying float rock;\n'
+      'varying vec3 worldP; varying vec2 atlas; varying float rock,crest;\n'
     s.vertexShader =
       vary +
-      'attribute float rockness;\n' +
+      'attribute float rockness,convexity;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nworldP=(modelMatrix*vec4(position,1.)).xyz; atlas=uv; rock=rockness;'
+        '#include <begin_vertex>\nworldP=(modelMatrix*vec4(position,1.)).xyz; atlas=uv; rock=rockness; crest=convexity;'
       )
     s.fragmentShader =
       vary +
@@ -115,11 +103,11 @@ function surface(cols, rows, start, bytes, size, stone, pos) {
       s.fragmentShader
         .replace(
           'void main() {',
-          '#include <shadowmask_pars_fragment>\nvoid main() {'
+          surfaceInputs + '#include <shadowmask_pars_fragment>\nvoid main() {'
         )
         .replace(
           '#include <opaque_fragment>',
-          terrainShader + '\n#include <opaque_fragment>'
+          strata + '\n#include <opaque_fragment>'
         )
   }
   const mesh = new T.Mesh(g, mat)
@@ -142,10 +130,10 @@ function firmament(stone) {
    void main(){
     vec3 d=normalize(ray);
     float glow=pow(max(0.,dot(d,key)),12.);
-    vec3 c=vec3(.004,.005,.009)+vec3(.22,.15,.14)*exp(-max(0.,d.y)*17.)+
-     glow*vec3(1.,.54,.29)*.45;
+    vec3 c=vec3(.004,.005,.009)+vec3(.102,.079,.084)*exp(-max(0.,d.y)*30.)+
+     glow*glow*vec3(1.,.65,.48)*.072;
     vec3 center=normalize(vec3(-.61,-.115,-1.));
-    vec3 pole=normalize(vec3(.14,1.,-.462));
+    vec3 pole=normalize(vec3(.104,1.,-.484));
     float t=dot(center,d);
     float radius=.405;
     float disc=radius*radius+t*t-1.;
@@ -155,9 +143,9 @@ function firmament(stone) {
      float h=dot(n,pole);
      vec2 p=vec2(dot(n,normalize(cross(center,pole)))*.24,h);
      float v=h+.21*f(p*1.19)+.023*f(p*vec2(2.,5.))+.007*f(p*9.);
-     float cloud=.31+.31*sin(v*20.+1.2)+.14*sin(v*117.)+.62*f(vec2(p.x*.33,v*5.))+.13*sin(v*330.);
-     vec3 band=mix(vec3(.027,.148,.18),vec3(.73,.59,.39),smoothstep(.13,1.1,cloud));
-     c=band*(.21+1.15*max(0.,dot(n,key)))+vec3(.14,.44,.64)*pow(clamp(1.-dot(n,-d),0.,1.),4.);
+     float cloud=.425+.31*sin(v*20.+1.2)+.14*sin(v*117.)+.62*f(vec2(p.x*.33,v*5.))+.13*sin(v*330.);
+     vec3 band=mix(vec3(.036,.20,.246),vec3(.84,.74,.53),smoothstep(.13,1.1,cloud));
+     c=band*(.34+1.17*max(0.,dot(n,key)))+vec3(.14,.44,.64)*pow(clamp(1.-dot(n,-d),0.,1.),4.);
     }
     float ring=dot(center,pole)/max(.0001,dot(d,pole));
     float r=length(d*ring-center)/radius;
@@ -200,7 +188,12 @@ function finish(m) {
       'varying vec3 probePoint;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nprobePoint=(modelMatrix*vec4(position,1.)).xyz;'
+        `#include <begin_vertex>
+        vec4 probeLocal=vec4(position,1.);
+        #ifdef USE_INSTANCING
+          probeLocal=instanceMatrix*probeLocal;
+        #endif
+        probePoint=(modelMatrix*probeLocal).xyz;`
       )
     s.fragmentShader =
       'varying vec3 probePoint; uniform highp sampler3D directionVolume,lightVolume;\n' +
@@ -221,9 +214,10 @@ function finish(m) {
 }
 
 export async function create(scene, craft) {
-  const [stone, glb] = await Promise.all([
+  const [stone, glb, maps] = await Promise.all([
     new T.TextureLoader().loadAsync(stoneURL),
     new GLTFLoader().parseAsync(model.buffer, ''),
+    geology(scene, finish),
   ])
   stone.wrapS = stone.wrapT = T.RepeatWrapping
   stone.anisotropy = 16
@@ -249,8 +243,8 @@ export async function create(scene, craft) {
   craft.add(glb.scene)
   const planet = firmament(stone)
   planet.renderOrder = 2
-  const ground = surface(N, N, 0, sand, 1536, stone, craft.position)
-  const arch = surface(97, 241, N * N, bridge, 512, stone, craft.position)
+  const ground = surface(N, N, 0, sand, 1536, stone, craft.position, maps)
+  const arch = surface(97, 241, N * N, bridge, 512, stone, craft.position, maps)
   ground.castShadow = arch.castShadow = true
   scene.add(planet, ground, arch, craft)
   const outer = new T.BufferGeometry()

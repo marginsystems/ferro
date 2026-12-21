@@ -1,0 +1,81 @@
+{
+  "asset": "namaqualand_cliff_01",
+  "name": "Namaqualand Cliff 01",
+  "source": "https://polyhaven.com/a/namaqualand_cliff_01",
+  "provider": "Poly Haven",
+  "authors": {
+    "Jenelle van Heerden": "Photography",
+    "Rico Cilliers": "modeling"
+  },
+  "license": "CC0",
+  "kind": "model",
+  "variant": "2k",
+  "provider_dimensions": [
+    8279.043674468994,
+    4390.161573886871,
+    4961.063176393509
+  ],
+  "files": [
+    {
+      "role": "entry",
+      "path": "model.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+      "bytes": 2848,
+      "sha256": "4bc082e507e04eda04fbf1bb54a6af6c59896f44d8d4194db164e6ab619e8833"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_01_arm_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_arm_2k.jpg",
+      "bytes": 2497804,
+      "sha256": "0269b15353fefca82f19e642618b91d9943f371373c5ccc9ddaf219a96a64a31",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "namaqualand_cliff_01.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/namaqualand_cliff_01/namaqualand_cliff_01.bin",
+      "bytes": 2179752,
+      "sha256": "401ecb3bcd3cdb655fa971a3db3a460055911fb35a3b18eaaeae0d860358ddda"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_01_diff_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_diff_2k.jpg",
+      "bytes": 2651260,
+      "sha256": "72501708e40c12e315b24e606555193af0f89bc189d26072bc0021a1ca362ed0",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/namaqualand_cliff_01_nor_gl_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/namaqualand_cliff_01/namaqualand_cliff_01_nor_gl_2k.jpg",
+      "bytes": 3865130,
+      "sha256": "d5d98996e8a1e7e901ccafc98c3c773b3cf628a8686b1bafc13e2b64de5f36c6",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 11196794,
+  "materials": [
+    {
+      "name": "drone_rock_01",
+      "alpha": "OPAQUE",
+      "color": true,
+      "normal": true,
+      "roughness": true
+    }
+  ],
+  "model": {
+    "path": "model.glb",
+    "sha256": "c7e2330dcd32203f04fafbfce1f789ed67a04230ab99df6b9ed9b26243d2571c"
+  }
+}

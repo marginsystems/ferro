@@ -23,14 +23,14 @@ function resize() {
 }
 resize()
 addEventListener('resize', resize)
-const key = new T.DirectionalLight(new T.Color(1, 0.69, 0.44), 8)
+const key = new T.DirectionalLight(new T.Color(1, 0.565, 0.238), 11)
 key.castShadow = true
-key.shadow.mapSize.set(2048, 2048)
+key.shadow.mapSize.set(4096, 4096)
 Object.assign(key.shadow.camera, {
-  left: -32,
-  right: 32,
-  top: 32,
-  bottom: -32,
+  left: -108,
+  right: 108,
+  top: 108,
+  bottom: -108,
   near: 0.1,
   far: 360,
 })
@@ -103,7 +103,7 @@ let skim,
   planet
 const body = new T.Sphere(p, 4.1)
 function reset() {
-  p.set(0, height(0, 302) + 3.6, 302)
+  p.set(0, height(0, 317) + 3.6, 317)
   v.setScalar(0)
   yaw = pitch = roll = speed = look = lift = 0
   zoom = 21.8

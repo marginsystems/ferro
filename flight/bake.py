@@ -11,14 +11,14 @@ s.cycles.max_bounces=4
 s.cycles.use_denoising=True
 s.world=bpy.data.worlds.new('Cold sky')
 s.world.use_nodes=True
-s.world.node_tree.nodes['Background'].inputs[0].default_value=(.155,.2,.32,1)
+s.world.node_tree.nodes['Background'].inputs[0].default_value=(.175,.213,.318,1)
 sun=bpy.data.lights.new('Dawn','SUN')
-sun.energy=8
-sun.color=(1,.69,.44)
+sun.energy=11
+sun.color=(1,.565,.238)
 sun.angle=.019
 o=bpy.data.objects.new('Key',sun)
 s.collection.objects.link(o)
-o.rotation_euler=Vector((-.88,-.49,-.24)).to_track_quat('-Z','Y').to_euler()
+o.rotation_euler=Vector((-.64,-.82,-.23)).to_track_quat('-Z','Y').to_euler()
 
 def noise(x,z,n):
  a=np.random.default_rng(n).normal(size=(256,256))
@@ -36,21 +36,80 @@ def land(x,z):
  rock=np.clip((a-75)/154,0,1)
  rock=np.maximum(rock,np.clip((abs(z)-505)/205,0,1))
  h=22*noise(x,z,170)+11*noise(x,z,91)
- d=.076*z+.035*x+1.6*noise(x,z,59)+.5*noise(x,z,25)
- dunes=5*sin(d)+1.6*sin(2*d-.8)+.57*sin(3*d-1.4)
+ d=.082*z+.042*x+1.42*sin(x*.055+z*.009)+.94*noise(x,z,59)+.21*noise(x,z,25)
+ dunes=5.1*sin(d)+1.52*sin(2*d-1.1)+.56*sin(3*d-2.1)
  # Broken terraces and talus interrupt the wind deposits.
  rock=np.maximum(rock,.33*np.clip((noise(x,z,24)-1.05)*.83,0,1)*np.clip((a-24)/42,0,1))
- terr=rock*(38+.67*h+8*noise(x,z,32)+3*noise(x,z,14))
+ terr=rock*(28+.48*h+5*noise(x,z,32)+3*noise(x,z,14))
  h=terr+(1-rock)*dunes
- h+=np.sqrt(rock)*(2.3*noise(x,z,6)+1.65*noise(x,z,3)+.8*noise(x,z,1))
+ h+=np.sqrt(rock)*(1.13*noise(x,z,6)+.77*noise(x,z,3)+.38*noise(x,z,1))
  h+=rock*2.2*sin(terr*.45)+6*noise(x,z,132)
- h+=55*exp(-((z-303)/91)**2-((x+18)/111)**2)
+ h+=72*exp(-((z-325)/72)**2-((x+3)/90)**2)
+ # Low summit at launch opens the foreground to the sun and reveals the dunes.
+ crest=exp(-((z-302)/47)**2-(x/42)**2)
+ h-=crest*(.84*dunes+6*noise(x,z,132))
+ h+=crest*(.15*x+1.6*cos(x*.17))
  return h,rock
 
 # Packed vertices (X,Y,Z,rock fraction). Arch follows a corrugated elliptical centreline.
 t=np.linspace(-900,900,769)
 x,z=np.meshgrid(t,t)
 h,k=land(x,z)
+# Feet of the scarps. The donor is a single cliff with its exposed face toward +Z.
+# Linked geometry keeps Cycles and the instanced draw on identical transforms.
+import json
+bpy.ops.import_scene.gltf(filepath=str(out/'scans/cliff/model.glb'))
+source=next(obj for obj in bpy.context.selected_objects if obj.type=='MESH')
+coords=np.array([tuple(source.matrix_world@v.co) for v in source.data.vertices])
+print('scan bounds',coords.min(0),coords.max(0),flush=True)
+assert np.allclose(source.matrix_world,np.eye(4),atol=1e-4)
+# Average reflectance of the darkened desert stone, for secondary rays.
+source.data.materials.clear()
+stone=bpy.data.materials.new('Iron basalt')
+stone.use_nodes=True
+stone.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(.115,.076,.061,1)
+source.data.materials.append(stone)
+placements=[]
+rng=np.random.default_rng(23)
+def outcrop(x,z,width,angle,burial):
+ scale=width/8.279
+ sy=scale*rng.uniform(.84,1.15)
+ sz=scale*rng.uniform(1.1,1.65)
+ y=(20 if z>250 else 0)+float(land(np.array(float(x)),np.array(float(z)))[0])-burial*sy
+ # Move the exposed side to the selected point, keeping the deep side uphill.
+ obj=source.copy()
+ s.collection.objects.link(obj)
+ obj.location=(x,-z,y)
+ obj.rotation_euler=(0,0,angle)
+ obj.scale=(scale,sz,sy)
+ placements.append([x,y,z,angle,scale,sy,sz])
+for side in [-1,1]:
+ for x,z,w in [(34,269,36),(54,225,43),(82,185,48),(68,121,50),(112,43,75),(120,-40,68),(101,-177,48),(73,-284,52)]:
+  outcrop(x*side+rng.uniform(-5,5),z+rng.uniform(-8,8),w,-side*rng.uniform(.72,1.55),rng.uniform(1.5,2.7))
+ for i in range(11):
+  z=rng.uniform(-345,239)
+  x=side*rng.uniform(23,84)
+  if abs(z+135)<38:continue
+  outcrop(x,z,rng.uniform(5,18),rng.uniform(-1.6,1.6),rng.uniform(2.1,2.85))
+bpy.data.objects.remove(source,do_unlink=True)
+(out/'outcrops.json').write_text(json.dumps(placements,indent=1)+'\n')
+print('Outcrops',len(placements),flush=True)
+
+
+# Build the underlying talus from each scan's real footprint. Close gaps on
+# steep dunes by spreading a slope-limited apron out from its upper surface.
+x,z=np.meshgrid(t,t)
+foot=np.full_like(h,-1e3)
+for cx,cy,cz,angle,sx,sy,sz in placements:
+ u,w,e=coords.T*np.array([sx,-sz,sy])[:,None]
+ col=np.rint((cx+u*cos(angle)+w*sin(angle)+900)*768/1800).astype(int)
+ row=np.rint((cz+w*cos(angle)-u*sin(angle)+900)*768/1800).astype(int)
+ np.maximum.at(foot,(row,col),cy+e-min(4.8,.94*sy))
+for i in range(18):
+ foot=np.maximum.reduce([foot,*[np.roll(foot,d,axis)-2.12 for d in [-1,1] for axis in [0,1]]])
+foot+=.54*noise(x,z,3)
+k=np.maximum(k,np.clip((foot-h+1)*.38,0,1))
+h=np.maximum(h,foot)
 ground=np.stack([x,h,z,k],-1)
 u,v=np.meshgrid(np.linspace(0,2*pi,97),np.linspace(-.32,pi+.32,241))
 r=11+3*sin(5*v+.5)+1.6*sin(13*v)+noise(19*cos(u),115*v,5)+.83*noise(22*sin(u),91*v,2)+.52*noise(28*cos(u),82*v,1)
@@ -68,7 +127,7 @@ def mesh(name,xyz,faces,uv):
  s.collection.objects.link(ob)
  mat=bpy.data.materials.new(name)
  mat.use_nodes=True
- mat.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(.21,.14,.10,1)
+ mat.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(.098,.081,.083,1)
  m.materials.append(mat)
  return ob
 def bake(ob,w,h,samples,margin):
@@ -99,7 +158,7 @@ for ob,size in [(sand,1536),(bridge,512)]:
  rgb=bake(ob,size,size,16,4)
  print(ob.name,rgb.mean(),rgb.max(),flush=True)
  np.save('/tmp/ferro-'+ob.name+'.npy',rgb)
- np.round(np.sqrt(np.clip(rgb/4,0,1))*255).astype('u1').tofile(out/(ob.name+'.bin'))
+ np.round(np.sqrt(np.clip(rgb/6,0,1))*255).astype('u1').tofile(out/(ob.name+'.bin'))
 
 # One 2x2 tile per diffuse receiver, X fastest then height then Z.
 points=np.array([(x,y,z) for z in range(-900,901,50) for y in range(-25,226,50) for x in range(-900,901,50)])
@@ -124,7 +183,11 @@ ob=mesh('Probes',verts,faces,uv)
 ob.visible_shadow=ob.visible_diffuse=ob.visible_glossy=False
 a=bake(ob,2*w,2*height,48,0).reshape(height,2,w,2,3).mean((1,3)).reshape(-1,3)[:count].reshape(-1,3,2,3)
 # Extend outdoor lighting below terrain, avoiding black interpolation near the ground.
-inside=(points[:,1] < land(points[:,0],points[:,2])[0]+2).reshape(37,6,37)
+def surface_y(x,z):
+ col=np.rint((x+900)*768/1800).astype(int)
+ row=np.rint((z+900)*768/1800).astype(int)
+ return ground[row,col,1]
+inside=(points[:,1] < surface_y(points[:,0],points[:,2])+2).reshape(37,6,37)
 grid=a.reshape(37,6,37,3,2,3)
 for i in reversed(range(5)):
  grid[:,i][inside[:,i]]=grid[:,i+1][inside[:,i]]

@@ -5,3 +5,4 @@ landscape/*.bin binary
 flight/*.bin binary
 flight/*.hdr binary
 flight/*.glb binary
+flight/scans/**/*.glb binary
