@@ -4,23 +4,31 @@
 
 ![Iron lifting beneath a magnetic sphere](cover.jpg)
 
-Press F to follow the underside of the sphere. Move the pointer to steer, tap Q to lower or E to raise, and press Space to switch power. Drag to orbit and scroll to zoom. P pauses, H hides the overlay and R resets. Desktop WebGPU required. Each rendered frame advances 50 microseconds of simulation time unless paused.
+Press F for a closer look. I resets the bed and switches between mutual induction and the source-only model. Both modes include grain-to-grain forces. Move the pointer to steer, tap Q to lower or E to raise, and press Space to switch power. Drag to orbit and scroll to zoom. P pauses, H hides the overlay and R resets. Desktop WebGPU required. Each rendered frame advances 50 microseconds of simulation time unless paused.
 
 ## Magnetic landscape
 
 Two layers of 38 µm iron spheres cover a 40 mm square tray in vacuum. The source is a kinematically driven, uniformly magnetized sphere of radius 1.5 mm with its axis vertical. Its polar surface field switches between 4 mT and zero. The starting gap is 0.5 mm. The scenery is decorative.
 
-Outside the sphere the [dipole field](https://www.phys.ufl.edu/~thorn/homepage/emlectures1.pdf#page=58) is B = (Bpole/2)(R/r)³(3 nᵧ n − ŷ), with n pointing from source center to grain. In the high-permeability sphere limit the induced moment is 3VB/μ₀. The external acceleration is 3∇|B|²/(2μ₀ρ) with ρ = 7870 kg/m³. Gravity adds 0.8 m/s² downward. The shader converts acceleration to mm/s². No force refers to a target shape or a grain's starting position.
+Outside the sphere the [dipole field](https://www.phys.ufl.edu/~thorn/homepage/emlectures1.pdf#page=58) is B = (Bpole/2)(R/r)³(3 nᵧ n − ŷ), with n pointing from source center to grain. In the high-permeability sphere limit the induced moment is 3VB/μ₀. With the source alone, the external acceleration is 3∇|B|²/(2μ₀ρ) with ρ = 7870 kg/m³. Gravity adds 0.8 m/s² downward. The shader converts acceleration to mm/s². No force refers to a target shape or a grain's starting position.
 
 Three.js r187 TSL and WGSL compute the external field, bin all 2,097,152 positions, accumulate pair forces from a common snapshot and integrate with semi-implicit Euler. The grid visits 27 cells, hashing vertical bins modulo 16. Distance checks reject distant entries. Dipole forces use both induced moments, soften at contact, and taper between 62 and 76 µm. Linear spring contacts have normal damping and friction limited by the normal force. The tray and sphere project penetrations out and damp tangential slip. There is no fluid drag.
 
-This is an idealized experiment. The external source alone induces the moments. The model omits mutual induction, long-range grain fields, hysteresis, adhesion, rotational inertia and irregular contact shapes. The renderer aligns faceted sprites to the projected field. Contact parameters are illustrative and soft grains can overlap. Very dense bins can exceed the 128-entry traversal bound and miss pairs. Atomic ordering can change exact outcomes.
+In mutual mode the GPU starts each step at the source field and performs two damped Jacobi iterations. With a = μ₀m/(3V), each neighbor adds (19 µm/r)³ [3n(n·a) − a] to the local field along separation direction n, with the same short-range regularization as the forces. Each sweep mixes 72% of the new estimate with 28% of the previous one. Each reads a complete snapshot. Both the dipole-pair law and the transposed source field Jacobian use the updated moments. Switching the source off clears induction.
 
-## Terrain and attribution
+Two sweeps approximate local feedback. They do not guarantee convergence. The model omits long-range grain fields, saturation, hysteresis, adhesion, rotational inertia and irregular contact shapes. The renderer uses faceted impostors for the spherical contacts. Contact parameters are illustrative and soft grains can overlap. Very dense bins can exceed the 128-entry traversal bound and miss pairs. Atomic ordering can change exact outcomes.
 
-Elevation data courtesy of NASA/GSFC/LRO/LOLA, Michael K. Barker, [A New View of the Lunar South Pole from LOLA](https://pgda.gsfc.nasa.gov/products/90). Run `uv run --with rasterio python physics/lunar.py` to extract a 1024 × 1024 window at column 20480, row 18432 of LDEM_83S_10MPP_ADJ.TIF. The script averages 2 × 2 pixels and stores decimetres relative to −2100 m in physics/lunar.bin. The build embeds both binary tables.
+## Cycles inspection chamber
 
-Nysa IV is fictional. The distant ridges sample differences in lunar relief. The foreground is the flat tray.
+Run `blender --background --factory-startup --python-exit-code 1 --python landscape/bake.py` from the repository root with Blender 4.4.3 after changing the static set or lights. The Python file builds the complete set from primitives. Cycles renders the 1024 × 512 panorama and 512 × 512 orthographic tray into chamber.bin and tray.bin (log RGB8), plus 27 panoramic samples reduced into probes.bin (little-endian float32 RGB, cosine-weighted ±axis lobes ordered +X,+Y,+Z,−X,−Y,−Z). The stage uses one scene unit per mm. Rebuild both pages after baking.
+
+The probe volume lights the moving head and provides overhead irradiance for the powder. The central panorama supplies rough reflections. The renderer approximates dynamic shadows and uses four-sample coverage in the HDR pass before depth of field and bloom.
+
+## Historical terrain attribution
+
+Elevation data courtesy of NASA/GSFC/LRO/LOLA, Michael K. Barker, [A New View of the Lunar South Pole from LOLA](https://pgda.gsfc.nasa.gov/products/90). Run `uv run --with rasterio python physics/lunar.py` to extract a 1024 × 1024 window at column 20480, row 18432 of LDEM_83S_10MPP_ADJ.TIF. The script averages 2 × 2 pixels and stores decimetres relative to −2100 m in physics/lunar.bin. The chamber does not load this historical dataset.
+
+Nysa IV is fictional. The earlier landscape used lunar relief for its ridges.
 
 ## Lab views
 

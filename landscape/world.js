@@ -1,139 +1,139 @@
 import * as T from 'three/webgpu'
-import {storage,Fn,wgslFn,vec4,positionGeometry,instanceIndex,cameraProjectionMatrix,cameraViewMatrix,cameraPosition,varying,uv,normalWorld,positionWorld,Discard} from 'three/tsl'
+import {storage,Fn,wgslFn,vec3,vec4,positionGeometry,instanceIndex,cameraProjectionMatrix,cameraViewMatrix,cameraWorldMatrix,cameraPosition,varying,uv,normalWorld,positionWorld,texture,texture3D} from 'three/tsl'
 import {count,radius} from './physics.js'
-import relief from '../physics/lunar.bin'
+import panorama from './chamber.bin'
+import irradiance from './probes.bin'
+import plate from './tray.bin'
 
-const hash=wgslFn(`fn noise21(p:vec2f)->f32{
- var q=fract(vec3f(p.xyx)*.1031);
- q+=dot(q,q.yzx+33.33);
- return fract((q.x+q.y)*q.z);
-}`)
-const noise=wgslFn(`fn dust(p:vec2f)->f32{
- let i=floor(p);let r=fract(p);let f=r*r*(3.-2.*r);
- return mix(mix(noise21(i),noise21(i+vec2f(1.,0.)),f.x),mix(noise21(i+vec2f(0.,1.)),noise21(i+1.),f.x),f.y);
-}`,[hash])
-const eclipse=wgslFn(`fn corona(d:vec3f)->vec3f{
- let sun=normalize(vec3f(.365,.22,-1.));
- let sep=length(d-sun);
- let a=atan2(d.y-sun.y,d.x-sun.x);
- let rim=sep-.123;
- let fleck=noise21(floor(d.xy*1580.));
- let haze=vec3f(.42,.15,.054)*exp(-abs(d.y)*8.4);
- let gas=dust(d.xy*9.+dust(d.xy*20.))*.52+dust(d.xy*32.)*.22+dust(d.xy*110.)*.12;
- var c=mix(vec3f(.001,.003,.011),vec3f(.021,.089,.18),pow(1.-max(0.,d.y),4.))*gas;
- c+=pow(fleck,460.)*(.22+gas)*smoothstep(.05,.35,d.y);
- let ray=dust(vec2f(a*42.,sep*4.))*.42+dust(vec2f(a*190.,sep*15.))*.15;
- let fire=vec3f(1.,.47,.16);
- c+=fire*(.38+ray)*exp(-abs(rim)*8.)+vec3f(1.,.78,.52)*3.*exp(-abs(rim)*130.);
- let edge=vec3f(.002,.003,.006)+vec3f(.063,.028,.021)*pow(clamp(sep/.123,0.,1.),4.);
- c=mix(edge,c,smoothstep(-.00085,.00035,rim));
- c+=vec3f(6.,4.,2.)*exp(-abs(rim)*700.);
- let jewel=length(d-normalize(sun+vec3f(-.094,-.071,-.045)));
- c+=vec3f(8.,5.,2.)*exp(-jewel*94.);
- return c+haze*(.38+gas*.75)*smoothstep(.116,.124,sep);
-}`,[noise,hash])
-
-export function makeWorld(scene){
- const sky=new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false})
- sky.colorNode=eclipse(positionWorld.sub(cameraPosition).normalize())
- const dome=new T.Mesh(new T.SphereGeometry(420,40,24),sky)
- dome.renderOrder=4;scene.add(dome)
- const {sin,cos,abs}=Math
- const raw=new Uint16Array(relief.buffer,relief.byteOffset,512*512)
- const geo=new T.PlaneGeometry(40,40).rotateX(-Math.PI/2)
- const ore=new T.MeshStandardNodeMaterial({color:0x171922,roughness:.6,metalness:.5})
- scene.add(new T.Mesh(geo,ore))
- const light=new T.DirectionalLight(0xffc390,3);light.position.set(12,5,-19)
- scene.add(light,new T.HemisphereLight(0xaacfff,0x352115,.85))
- // Distant ridgelines resample the south-polar LOLA window.
- for(let k=0;k<4;k++){
-  const g=new T.PlaneGeometry(1,1,1024,48)
-  const v=g.attributes.position
-  for(let i=0;i<v.count;i++){
-   const a=(i%1025)*Math.PI/512,t=(i/1025|0)/48,r=19+k*22+t*26
-   const x=r*sin(a),z=r*cos(a)
-   const u=240+Math.round(x*2),b=223+Math.round(z*2)
-   const index=u+b*512
-   const ridges=abs(raw[index]-raw[index+14+512*11])*.003
-   const y=sin(t*Math.PI)*(1.7+k*.98+ridges+.61*sin(x*.46+z*.35)+.28*sin(3*x+z*2.))-1.3
-   v.setXYZ(i,x,y,z)
-  }
-  g.computeVertexNormals()
-  const m=new T.MeshBasicNodeMaterial({side:T.DoubleSide})
-  const shade=wgslFn(`fn rock(n:vec3f,p:vec3f)->vec3f{
-   let key=abs(dot(n,normalize(vec3f(.68,.35,-1.))));
-   let mist=exp(-max(0.,p.y)*.35);
-   return mix(vec3f(.006,.009,.018),vec3f(.36,.18,.095),${(.06+k*.105).toFixed(3)}+key*.12+mist*.19);
-  }`)
-  m.colorNode=shade(normalWorld,positionWorld)
-  scene.add(new T.Mesh(g,m))
+// Decode linear radiance before mip filtering.
+function hdr(bytes,w,h){
+ const data=new Uint16Array(w*h*4)
+ for(let i=0;i<w*h;i++){
+  for(let j=0;j<3;j++)data[4*i+j]=T.DataUtils.toHalfFloat((2**(12*bytes[3*i+j]/255)-1)/64)
+  data[4*i+3]=T.DataUtils.toHalfFloat(1)
  }
-
+ const tex=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType)
+ tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter
+ tex.wrapS=T.RepeatWrapping;tex.generateMipmaps=true;tex.needsUpdate=true
+ return tex
 }
-
-const glitter=wgslFn(`fn shine(sampleP:vec4f,eye:vec3f,seed:f32)->vec3f{
- let p=sampleP.xyz;
- let v=normalize(eye-p);
+const env=hdr(panorama,1024,512)
+const coordinates=wgslFn(`fn panoUV(r:vec3f)->vec2f{
+ return vec2f(.5+atan2(r.x,-r.z)*.15915494,.5+asin(clamp(r.y,-1.,1.))*.31830989);
+}`)
+const radiance=(dir,lod)=>texture(env,coordinates(dir)).level(lod).rgb
+// 3x3x3 spatial cells per signed axis. Sample within texel centers to
+// keep trilinear filtering inside each directional slab.
+const lobes=new Float32Array(irradiance.slice().buffer)
+const volume=new Uint16Array(27*6*4)
+for(let k=0;k<6;k++)for(let i=0;i<27;i++)for(let j=0;j<3;j++)
+ volume[(k*27+i)*4+j]=T.DataUtils.toHalfFloat(lobes[(i*6+k)*3+j])
+const probeMap=new T.Data3DTexture(volume,3,3,18)
+probeMap.type=T.HalfFloatType;probeMap.format=T.RGBAFormat
+probeMap.minFilter=probeMap.magFilter=T.LinearFilter;probeMap.needsUpdate=true
+const sample=wgslFn(`fn probeUV(p:vec3f,k:f32)->vec3f{
+ let h=select((p.y-.05)/1.95,1.+(p.y-2.)/3.,p.y>2.);
+ return (clamp(vec3f(p.x/19.+1.,p.z/19.+1.,h),vec3f(0.),vec3f(2.))+vec3f(.5,.5,.5+3.*k))/vec3f(3.,3.,18.);
+}`)
+const probe=(p,k)=>texture3D(probeMap,sample(p,k)).level(0).rgb
+const diffuse=Fn(([p,n])=>{
+ const w=n.max(0).pow(2),u=n.negate().max(0).pow(2)
+ return probe(p,0).mul(w.x).add(probe(p,1).mul(w.y)).add(probe(p,2).mul(w.z))
+  .add(probe(p,3).mul(u.x)).add(probe(p,4).mul(u.y)).add(probe(p,5).mul(u.z))
+})
+const shadow=wgslFn(`fn visibility(p:vec3f,c:vec3f)->f32{
+ let d=p-c;
  let l=normalize(vec3f(.72,.34,-1.));
- let a=seed*13.7;
- let n=normalize(vec3f(cos(a),.53+.44*sin(a*6.71),sin(a)));
- let glint=pow(max(0.,dot(normalize(l+v),n)),24.);
- let spec=pow(fract(seed*1731.),13.);
- let key=max(0.,dot(l,n));
- let h=smoothstep(.05,4.,p.y);
- let rim=pow(1.-abs(dot(n,v)),4.);
- let cool=vec3f(.13,.46,.91);
- let hot=vec3f(1.,.51,.18);
- var c=cool*(.009+.09*rim+.04*spec);
- c+=mix(cool,hot,sampleP.w)*(.04+.96*sampleP.w)*(key*(.07+spec*.26)+glint*4.+rim*.21);
- c+=hot*spec*h*.47+cool*h*(1.-sampleP.w)*(.16+glint*5.);
- return mix(c,vec3f(.32,.148,.08),smoothstep(13.,48.,length(eye-p))*.52);
+ let t=max(0.,-dot(d,l));
+ let key=smoothstep(1.28,1.73+t*.25,length(d+t*l));
+ let ao=1.-.81*pow(clamp(1.5/max(1.5,length(d)),0.,1.),3.);
+ return ao*(.42+.58*key);
+}`)
+export function makeWorld(scene,sim){
+ const wall=new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false})
+ wall.colorNode=radiance(positionWorld.sub(cameraPosition).normalize(),3.2).mul(.089)
+ const dome=new T.Mesh(new T.SphereGeometry(80,64,32),wall)
+ dome.renderOrder=5
+ const tray=new T.MeshBasicNodeMaterial()
+ tray.colorNode=texture(hdr(plate,512,512)).rgb.mul(shadow(positionWorld,sim.drive.xyz))
+ scene.add(dome,new T.Mesh(new T.PlaneGeometry(40,40).rotateX(-Math.PI/2),tray))
+}
+// Brushed pole face, with fine machining lines anchored to the part.
+const finish=wgslFn(`fn finish(p:vec3f,n:vec3f,v:vec3f)->vec4f{
+ let a=atan2(p.z,p.x);
+ let cut=p.y*590.+.33*sin(19.*a)+.2*sin(37.*a+p.y*23.);
+ let grain=sin(cut)*.5+.25*sin(cut*2.34)+.25*cos(cut*4.7);
+ let filterWidth=fwidth(cut);
+ let brush=grain*(1.-smoothstep(.3,3.,filterWidth));
+ let tangent=vec3f(-sin(a),0.,cos(a));
+ let normal=normalize(n+.008*brush*cross(n,tangent));
+ return vec4f(reflect(-v,normal),brush);
+}`)
+function assembly(scene,sim){
+ const pole=new T.MeshBasicNodeMaterial()
+ const p=positionWorld.sub(sim.drive.xyz),v=cameraPosition.sub(positionWorld).normalize()
+ const reflection=finish(p,normalWorld,v)
+ const steel=radiance(reflection.xyz,3.65).mul(.28).add(radiance(reflection.xyz,5.2).mul(.34))
+ pole.colorNode=steel.mul(vec3(.78,.83,.89)).add(diffuse(positionWorld,normalWorld).mul(.12)).mul(reflection.w.mul(.13).add(.87))
+ const head=new T.Mesh(new T.SphereGeometry(radius,192,128),pole)
+ const part=(r,y,height,color,roughness)=>{
+  const m=new T.MeshBasicNodeMaterial()
+  m.colorNode=diffuse(positionWorld,normalWorld).mul(color).add(radiance(v.negate().reflect(normalWorld),roughness).mul(.14))
+  const o=new T.Mesh(new T.CylinderGeometry(r,r,height,128),m)
+  o.position.y=y;head.add(o)
+ }
+ part(.64,1.54,.46,vec3(.08,.09,.105),4)
+ part(.6,1.8,.09,vec3(.62,.27,.10),3)
+ part(.47,4.8,6,vec3(.34,.36,.4),4)
+ scene.add(head)
+ return head
+}
+// A projected chipped grain. Round facet transitions over a pixel and
+// broaden the reflected light as the projected footprint shrinks.
+const crystal=wgslFn(`fn crystal(q:vec2f,id:f32)->vec4f{
+ let a=37.*id;
+ let t=vec2f(cos(a),sin(a));
+ let v=vec2f(dot(q,t),dot(q,vec2f(-t.y,t.x)));
+ let u=v*vec2f(1.26+.23*sin(97.*id),.94);
+ let width=max(.015,length(fwidth(q))*.67);
+ let sides=vec3f(dot(u,vec2f(.87,.5)),dot(u,vec2f(-.14,.99)),dot(u,vec2f(-.91,.41)));
+ let d=max(max(abs(sides.x+.08),abs(sides.y-.025)),abs(sides.z))-.85;
+ let coverage=1.-smoothstep(-.5*width,.5*width,d);
+ let h=vec3f(.9,.78,.94)-abs(sides);
+ let k=exp(-h*min(17.,1.6/width));
+ let signD=sign(sides);
+ let tangent=vec2f(dot(k*signD,vec3f(.87,-.14,-.91)),dot(k*signD,vec3f(.5,.99,.41)))/(.06+dot(k,vec3f(1.)));
+ let n=.32*u+.8*tangent+vec2f(.23*sin(733.*id),.3*cos(119.*id));
+ return vec4f(normalize(vec3f(t*n.x+vec2f(-t.y,t.x)*n.y,.78)),coverage);
+}`)
+const grain=wgslFn(`fn powder(n:vec3f,light:vec3f,occlusion:f32,id:f32,spec:vec3f)->vec3f{
+ let l=normalize(vec3f(.72,.34,-1.));
+ let wrap=max(0.,dot(n,l));
+ let diffuse=light*(.012+.014*max(n.y,0.));
+ let c=diffuse+vec3f(.006,.009,.016)+vec3f(1.,.63,.35)*occlusion*.05*wrap;
+ return (c+spec*(.022+.105*occlusion))*(.48+.52*id);
 }`)
 export function grains(scene,sim){
- const metal=new T.MeshStandardNodeMaterial({color:0x3a4250,metalness:.56,roughness:.27})
- const finish=wgslFn(`fn finish(n:vec3f,p:vec3f,eye:vec3f)->vec3f{
-  let v=normalize(eye-p);
-  let r=reflect(-v,n);
-  let sky=vec3f(.19,.34,.56)*(.08+.42*smoothstep(.1,1.,r.y));
-  let bed=vec3f(.23,.115,.066)*smoothstep(0.,.55,-r.y);
-  let strip=exp(-abs(r.y-.055)*42.);
-  return (sky+bed+vec3f(.3,.51,.88)*strip)*(.38+pow(1.-abs(dot(n,v)),3.));
- }`)
- metal.emissiveNode=finish(normalWorld,positionWorld,cameraPosition)
- const sphere=new T.Mesh(new T.SphereGeometry(radius,128,80),metal)
- scene.add(sphere)
- const copper=new T.MeshStandardNodeMaterial({emissive:0x7b3618,color:0xb55929,roughness:.32,metalness:.46})
- for(const y of [-.12,0,.12]){
-  const ring=new T.Mesh(new T.TorusGeometry(Math.sqrt(radius*radius-y*y),.009,8,192),copper)
-  ring.rotation.x=Math.PI/2;ring.position.y=y;sphere.add(ring)
- }
  const g=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
  g.instanceCount=count
- const m=new T.MeshBasicNodeMaterial()
- const p=storage(sim.pos.value,"vec4",count).toReadOnly().element(instanceIndex)
+ const m=new T.MeshBasicNodeMaterial({alphaToCoverage:true})
+ const p=storage(sim.pos.value,'vec4',count).toReadOnly().element(instanceIndex)
  const rand=wgslFn(`fn rand(i:u32)->f32{return f32((i*2654435769u) >> 8u)/16777216.;}`)
- const random=rand(instanceIndex)
- const magnetic=storage(sim.moments.value,"vec4",count).toReadOnly().element(instanceIndex)
- const orient=wgslFn(`fn orient(q:vec2f,b:vec3f,r:f32)->vec2f{
-  let a=select(6.28*r,atan2(-b.x,b.y+1.e-12),length(b)>.00001);
-  return vec2f(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));
- }`)
  m.vertexNode=Fn(()=>{
   const q=cameraViewMatrix.mul(vec4(p.xyz,1)).toVar()
-  const scale=random.mul(.007).add(.019)
-  q.xy.addAssign(orient(positionGeometry.xy,cameraViewMatrix.mul(vec4(magnetic.xyz,0)).xyz,random).mul(scale))
+  q.xy.addAssign(positionGeometry.xy.mul(.026))
   return cameraProjectionMatrix.mul(q)
  })()
- const slope=varying(random)
- const lit=varying(glitter(p,cameraPosition,random))
+ const lit=varying(probe(p.xyz,1)),occ=varying(shadow(p.xyz,sim.drive.xyz).mul(p.w.mul(.65).add(.35)))
+ const eye=varying(cameraPosition.sub(p.xyz))
+ const seed=varying(rand(instanceIndex))
  m.fragmentNode=Fn(()=>{
-  const xy=uv().mul(2).sub(1)
-  const dx=xy.x.add(xy.y.mul(slope.sub(.5)).mul(.7)).abs()
-  const r=dx.mul(2.53).add(xy.y.abs().mul(.48))
-  Discard(r.greaterThan(1))
-  const facet=xy.x.mul(.44).add(xy.y.mul(.82)).add(.84).max(.08)
-  return vec4(lit.mul(facet).mul(r.mul(-.32).add(1)),1)
+  const q=uv().mul(2).sub(1).mul(1.12)
+  const face=crystal(q,seed).toVar()
+  const n=cameraWorldMatrix.mul(vec4(face.xyz,0)).xyz.toVar()
+  const spec=radiance(eye.normalize().negate().reflect(n),seed.mul(1.25).add(5.15))
+  return vec4(grain(n,lit,occ,seed,spec),face.w)
  })()
  const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;scene.add(mesh)
- return sphere
+ return assembly(scene,sim)
 }

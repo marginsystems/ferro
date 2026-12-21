@@ -4,8 +4,25 @@ module.exports=async(browser,url)=>{
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',m=>{if(m.type()==='error'||/validation error/i.test(m.text()))errors.push(m.text())})
+ await p.addInitScript(()=>{
+  const original=GPUDevice.prototype.createTexture
+  window.msaa=[]
+  GPUDevice.prototype.createTexture=function(descriptor){
+   const t=original.call(this,descriptor)
+   if(t.sampleCount===4&&t.width===innerWidth*devicePixelRatio&&t.height===innerHeight*devicePixelRatio)
+    window.msaa.push(t.format)
+   return t
+  }
+ })
  await p.goto(url)
  await p.locator('#loading').waitFor({state:'hidden'})
+ const samples=await p.evaluate(()=>window.msaa)
+ console.log('Full-size 4x attachments',samples)
+ assert(samples.includes('rgba16float')&&samples.some(x=>x.startsWith('depth')))
+ await p.keyboard.press('i')
+ assert.equal(await p.innerText('#mode'),'Source only')
+ await p.keyboard.press('i')
+ assert.equal(await p.innerText('#mode'),'Mutual induction')
  await p.mouse.move(360,500)
  await p.keyboard.press('Space')
  assert.equal(await p.innerText('#field'),'Field off')
@@ -19,13 +36,13 @@ module.exports=async(browser,url)=>{
  await p.goto(url)
  const result=await require('esbuild').build({stdin:{resolveDir:__dirname,contents:`
  import * as T from 'three/webgpu'
- import {simulation,body,field,pair} from './landscape/physics.js'
+ import {simulation,body,field,pair,response} from './landscape/physics.js'
  import {Fn,instancedArray,vec3,vec4} from 'three/tsl'
  window.compare=async()=>{
   const renderer=new T.WebGPURenderer()
   await renderer.init()
   const read=async buffer=>new Float32Array(await renderer.getArrayBufferAsync(buffer.value))
-  const probes=instancedArray(8,'vec4')
+  const probes=instancedArray(10,'vec4')
   const probe=Fn(()=>{
    const d=vec4(0,2,0,.004),p=vec3(0,0,0),b=vec3(0,.001,0)
    probes.element(0).assign(vec4(field(p,d),0))
@@ -36,6 +53,8 @@ module.exports=async(browser,url)=>{
    probes.element(5).assign(pair(vec3(0,.05,0),p,b,b))
    probes.element(6).assign(pair(vec3(0,-.05,0),p,b,b))
    probes.element(7).assign(vec4(body(vec3(1,0,0),d),0))
+   probes.element(8).assign(vec4(response(vec3(0,.05,0),b),0))
+   probes.element(9).assign(vec4(response(vec3(.05,0,0),b),0))
   })().compute(1,[1])
   renderer.compute(probe)
   const values=Array.from(await read(probes))
@@ -61,14 +80,28 @@ module.exports=async(browser,url)=>{
   }
   const zero=await measure(1,0)
   renderer.compute(sim.seed)
+  sim.drive.value.w=.004
+  renderer.compute(sim.direct)
+  const base=await read(sim.moments)
+  const baseForce=await read(sim.forces)
+  renderer.compute(sim.seed)
+  renderer.compute(sim.passes)
+  const coupled=await read(sim.moments)
+  const newForce=await read(sim.forces)
+  let changed=0,forceChanged=0
+  for(let i=0;i<base.length;i+=4){
+   if(Math.abs(base[i+1]-coupled[i+1])>1e-10)changed++
+   if(Math.abs(baseForce[i+1]-newForce[i+1])>.001)forceChanged++
+  }
+  renderer.compute(sim.seed)
   const on=await measure(420,.004)
   const off=await measure(1000,0)
   renderer.dispose()
-  return {values,zero,on,off}
+  return {values,zero,on,off,changed,forceChanged}
  }`},loader:{'.bin':'binary'},bundle:true,write:false})
  await p.addScriptTag({content:result.outputFiles[0].text})
- const {values:v,zero,on,off}=await p.evaluate(()=>window.compare())
- console.log('GPU field checks',v,zero,on,off)
+ const {values:v,zero,on,off,changed,forceChanged}=await p.evaluate(()=>window.compare())
+ console.log('GPU field checks',v,zero,on,off,changed,forceChanged)
  const close=(a,b)=>assert(Math.abs(a-b)<1e-4*Math.max(1,Math.abs(b)),a+' vs '+b)
  const B=.004*(1.5/2)**3,muRho=4*Math.PI*1e-7*7870
  close(v[1]*1e6,B*1e6)
@@ -77,6 +110,9 @@ module.exports=async(browser,url)=>{
  close(v[13],-800)
  close(v[16],1.125*.038**3/(muRho*.05**4))
  close(v[21],-2*v[16])
+ close(v[33]*1e6,2000*(.019/.05)**3)
+ close(v[37]*1e6,-1000*(.019/.05)**3)
+ assert(changed>1e6&&forceChanged>1000)
  close(v[25],-v[21])
  // Independent gradient from finite differences of magnetic energy per mass.
  const energy=(x,y)=>{const r=Math.hypot(x,y-2);return 1.5e6/muRho*(.002*(1.5/r)**3)**2*(1+3*((y-2)/r)**2)}

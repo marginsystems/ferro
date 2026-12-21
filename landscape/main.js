@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
-import {pass} from 'three/tsl'
+import {dof} from 'three/addons/tsl/display/DepthOfFieldNode.js'
+import {pass,uniform} from 'three/tsl'
 import {bloom} from 'three/addons/tsl/display/BloomNode.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {simulation,step,radius} from './physics.js'
@@ -7,11 +8,11 @@ import {makeWorld,grains} from './world.js'
 const $=id=>document.getElementById(id)
 async function start(){
  if(!navigator.gpu)throw Error('Enable WebGPU and hardware acceleration in desktop Chrome.')
- const renderer=new T.WebGPURenderer({antialias:false})
+ const renderer=new T.WebGPURenderer({antialias:true,samples:4})
  await renderer.init()
  if(!renderer.backend.isWebGPUBackend)throw Error('This experiment needs a WebGPU adapter.')
  renderer.toneMapping=T.ACESFilmicToneMapping
- renderer.toneMappingExposure=1.23
+ renderer.toneMappingExposure=.86
  const el=renderer.domElement
  document.body.prepend(el)
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.032,600)
@@ -20,8 +21,8 @@ async function start(){
  controls.minDistance=1;controls.maxDistance=32;controls.maxPolarAngle=1.57
  controls.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}
  function frame(close=false){
-  controls.target.set(...(close?[0,.25,0]:[0,1.15,0]))
-  cam.position.set(...(close?[.24,.18,1.95]:[1.3,1.2,5.2]))
+  controls.target.set(0,.27,0)
+  cam.position.set(...(close?[.22,.27,1.18]:[.39,.285,1.96]))
   controls.update()
  }
  frame()
@@ -30,13 +31,15 @@ async function start(){
   cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
  }
  window.addEventListener('resize',resize);resize()
- makeWorld(scene)
  const sim=simulation()
+ makeWorld(scene,sim)
  const sphere=grains(scene,sim)
  const pipeline=new T.RenderPipeline(renderer)
- const beauty=pass(scene,cam).getTextureNode('output')
- pipeline.outputNode=beauty.add(bloom(beauty,.35,.6,1.05))
- let time=0,on=true,paused=false,close=false,gap=.5
+ const scenePass=pass(scene,cam,{samples:4})
+ const focal=uniform(2.5)
+ const beauty=dof(scenePass.getTextureNode('output'),scenePass.getViewZNode(),focal,1.05,3.3)
+ pipeline.outputNode=beauty.add(bloom(beauty,.075,.4,1.3))
+ let mutual=true,time=0,on=true,paused=false,close=false,gap=.5
  const focus=new T.Vector2()
  function move(e){
   // Map the viewport to the basin even when the horizon fills the frame.
@@ -53,6 +56,11 @@ async function start(){
   if(e.code==='Space'){e.preventDefault();toggle()}
   if(e.code==='KeyQ')gap=Math.max(.16,gap-.1)
   if(e.code==='KeyE')gap=Math.min(2,gap+.1)
+  if(e.code==='KeyI'){
+   mutual=!mutual
+   $('mode').textContent=mutual?'Mutual induction':'Source only'
+   reset()
+  }
   if(e.code==='KeyP')paused=!paused
   if(e.code==='KeyH')document.body.classList.toggle('hide')
   if(e.code==='KeyF')frame(close=!close)
@@ -65,12 +73,12 @@ async function start(){
   if(!paused){
    const delta=sim.shift.value.set(focus.x-d.x,radius+gap-d.y,focus.y-d.z).clampLength(0,.003)
    d.set(d.x+delta.x,d.y+delta.y,d.z+delta.z,on ? .004 : 0)
-   renderer.compute(sim.passes)
+   renderer.compute(mutual&&on ? sim.passes : sim.direct)
    time+=step
   }
   sphere.position.set(d.x,d.y,d.z)
-  if(close){
-   const follow=new T.Vector3(d.x,.25,d.z).sub(controls.target)
+  {
+   const follow=new T.Vector3(d.x,.27,d.z).sub(controls.target)
    cam.position.add(follow)
    controls.target.add(follow)
   }
@@ -81,6 +89,7 @@ async function start(){
    cam.lookAt(controls.target)
   }
   $('readout').textContent=(paused?'Paused   /   ':'')+(time*1000).toFixed(2)+' ms   /   '+(d.y-radius).toFixed(2)+' mm gap'
+  focal.value=controls.getDistance()-(close ? .39 : .42)
   pipeline.render()
   $('loading').hidden=true
  }

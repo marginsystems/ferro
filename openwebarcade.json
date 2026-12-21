@@ -1,7 +1,7 @@
 {
   "title": "Ferro",
-  "summary": "Move a magnetic sphere over two million iron grains and watch them lift and fall in slow motion. Desktop WebGPU required.",
-  "description": "Adjust the gap between a spherical magnet and a bed of iron. Watch where the powder collects, switch off the field and follow the fall. A Three.js WebGPU experiment with an analytical external field and short-range particle interactions. The separate side and top labs use a rectangular magnet.",
+  "summary": "Watch two million iron grains respond to a magnet and to each other in a slow-motion WebGPU experiment.",
+  "description": "Move a magnetic probe over a bed of iron, adjust the gap and cut the power. Compare local mutual induction with a source-only run from the same initial sample. An experimental model for desktop WebGPU. The side and top labs use a separate rectangular magnet.",
   "engine": "three-js",
   "genre": "simulation",
   "license": "mit",
@@ -10,5 +10,5 @@
   "source_url": "https://github.com/marginsystems/ferro",
   "license_url": "https://github.com/marginsystems/ferro/blob/main/LICENSE",
   "cover": "cover.jpg",
-  "controls": "Move the pointer to position the sphere. Q lowers it, E raises it. Space switches power. F tracks the gap. Drag to orbit, scroll to zoom, P pauses, H hides controls, R resets. In the lab, drag the magnet and press Space to toggle power."
+  "controls": "Move the pointer to position the sphere. Q lowers it, E raises it. Space switches power. F changes magnification. I switches induction models and resets. Drag to orbit, scroll to zoom, P pauses, H hides controls, R resets. In the lab, drag the magnet and press Space to toggle power."
 }
