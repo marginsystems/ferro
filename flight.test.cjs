@@ -26,7 +26,8 @@ const fs = require('node:fs')
         // The signed-out arcade shell has separate analytics and save requests.
         if (
           live &&
-          m.location().url === 'https://openwebarcade.com/api/saves' &&
+          m.location().url.split('?')[0] ===
+            'https://openwebarcade.com/api/saves' &&
           m.text().includes('401')
         )
           return

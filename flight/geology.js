@@ -30,7 +30,7 @@ export function clearance(x, z) {
 export async function geology(scene, finish) {
   const { scene: source } = await new GLTFLoader().parseAsync(cliff.buffer, '')
   const { geometry, material } = source.children[0]
-  material.color.setRGB(0.49, 0.46, 0.47)
+  material.color.setRGB(0.39, 0.42, 0.51)
   material.normalScale.setScalar(1.08)
   material.roughness = 0.99
   finish(material)
@@ -81,6 +81,8 @@ export async function geology(scene, finish) {
 }
 
 export const surfaceInputs = `
+uniform vec3 exhaustA,exhaustB;
+uniform float exhaustPower;
 uniform sampler2D sandColor,sandNormal,sandArm,wallColor,wallNormal,wallArm;
 // Project sediment on each plane. Transform tangent detail to its world
 // basis before blending so a flat normal leaves the landform unchanged.
@@ -94,6 +96,9 @@ void stratum(vec2 uv,vec3 tangent,vec3 bitangent,float weight,
 `
 export const strata = `
 vec3 n=inverseTransformDirection(normal,viewMatrix);
+// Retain fractured planes on rock without faceting the dunes.
+vec3 planeNormal=normalize(cross(dFdx(worldP),dFdy(worldP)));
+n=normalize(mix(n,planeNormal,.64*smoothstep(.36,.98,rock)));
 vec3 w=pow(abs(n),vec3(4.));
 w/=w.x+w.y+w.z;
 vec3 wall=vec3(0.),bump=vec3(0.);
@@ -125,10 +130,15 @@ float phase=wind*34.;
 float micro=sin(phase)*(1.-smoothstep(.4,3.,fwidth(phase)));
 float grit=texture2D(stone,worldP.xz*.16).g-.5;
 float layer=sin(worldP.y*.83+.078*worldP.x+vein*14.+2.*sin(worldP.z*.09));
-vec3 sandBase=vec3(.061,.066,.086)*(.53+dot(sandRGB,vec3(.52))+.14*vein+.09*micro+.58*grit);
-vec3 rockBase=(vec3(.012,.012,.016)+wall*vec3(.28,.34,.41))*(.89+.53*vein+.06*layer);
+vec3 sandBase=vec3(.085,.081,.079)*(.53+dot(sandRGB,vec3(.52))+.14*vein+.09*micro+.58*grit);
+vec3 rockBase=(vec3(.012,.012,.016)+mix(wall,vec3(.19,.11,.075),.54)*vec3(.19,.32,.46))*(.89+.53*vein+.06*layer);
+float bed=worldP.y+.16*worldP.x-.075*worldP.z+vein*4.;
+float faults=texture2D(stone,worldP.xy*.041+worldP.zy*.032).g-.5;
+float iron=smoothstep(.29,1.18,sin(.37*bed+1.53*sin(.13*bed)+faults*2.)+.41*layer+faults);
+float fractureLight=clamp(.45+2.*(tint.r-.24)+.48*faults,.0,1.);
+rockBase*=mix(vec3(.68,.87,1.31),vec3(1.27,.91,.81),iron*fractureLight);
 vec3 base=mix(sandBase,rockBase,crag)*mix(.77,1.,ar.x);
-vec3 detail=mix(vec3(ripple.x+.025*micro,0.,ripple.y+.022*micro)*.34,bump*.72,crag);
+vec3 detail=mix(vec3(ripple.x+.025*micro,0.,ripple.y+.022*micro)*.34,bump*.96,crag);
 vec3 mapped=normalize(n+detail-n*dot(detail,n));
 vec3 bakedLight=texture2D(baked,atlas).rgb;
 bakedLight*=bakedLight*6.;
@@ -138,10 +148,12 @@ float shadow=mix(1.,getShadowMask(),(1.-smoothstep(4.,6.,radiusFromAxis))*smooth
 float occlusion=exp(-dot(offset,offset)*.069);
 vec3 viewDir=normalize(cameraPosition-worldP);
 vec3 halfDir=normalize(viewDir+key);
-float rough=clamp(ar.y,.25,1.);
+float rough=mix(clamp(ar.y,.25,1.),clamp(.84-.42*fractureLight+.16*(ar.y-.7),.35,.8),crag);
 float facing=max(.0,dot(n,key));
 float lit=max(.0,dot(mapped,key));
-float visibility=smoothstep(.19,.54,bakedLight.r);
+float visibility=smoothstep(.16,.43,bakedLight.r);
+float fill=dot(bakedLight,vec3(.2126,.7152,.0722));
+bakedLight=mix(bakedLight,mix(bakedLight,vec3(fill),.6)*1.37,1.-visibility);
 // Only modulate the existing direct light. Keep sky and bounced light in shadow.
 bakedLight*=1.+visibility*clamp((lit-facing)/(.16+facing),-.82,1.4);
 float sheen=pow(max(dot(mapped,halfDir),0.),mix(115.,24.,rough));
@@ -150,12 +162,21 @@ vec3 glint=vec3(1.,.71,.37)*sheen*(.24+1.32*grazing)*(.97-.54*rough)*visibility;
 // Forward scattering from dry grains on convex sunlit lips. Reuse
 // irradiance and the ship mask, so occluded crests do not glow.
 float forwardLight=pow(max(dot(-viewDir,key),0.),3.);
-float rim=crest*visibility*forwardLight*grazing;
-glint+=vec3(.78,.66,.38)*rim*(1.0-.56*crag);
+float rim=crest*visibility*sqrt(forwardLight)*grazing;
+glint+=vec3(1.,.87,.55)*rim*(1.0-.56*crag);
+float edge=smoothstep(.35,1.,crest)*pow(1.-clamp(dot(viewDir,n),0.,1.),2.);
+glint+=fractureLight*crag*visibility*vec3(.74,.52,.27)*edge*(.075+sheen)*(.6+iron);
 outgoingLight=(base+glint)*bakedLight*(.29+.71*shadow)*(1.-.67*occlusion);
 // Lift shaded rock detail according to the baked sky and indirect irradiance.
-outgoingLight+=base*bakedLight*(1.-visibility)*crag*(.68+.52*dot(mapped,Y));
+outgoingLight+=base*bakedLight*(1.-visibility)*(.43+crag*(.66+.32*dot(mapped,Y)));
+// Direct plume irradiance and a softer first bounce on adjacent rock.
+vec3 toA=exhaustA-worldP,toB=exhaustB-worldP;
+float a2=dot(toA,toA), b2=dot(toB,toB);
+float spill=max(dot(mapped,toA),0.)*inversesqrt(a2+.1)/(2.+a2)
+           +max(dot(mapped,toB),0.)*inversesqrt(b2+.1)/(2.+b2);
+float bounce=.16*exp(-.022*min(a2,b2));
+outgoingLight+=base*vec3(.16,.43,1.)*exhaustPower*(spill+bounce);
 float dist=length(cameraPosition-worldP);
-float haze=1.-exp(-dist*.00031);
-outgoingLight=mix(outgoingLight,vec3(.154,.141,.153)+vec3(.38,.24,.15)*pow(max(dot(-viewDir,key),0.),9.),haze);
+float haze=1.-exp(-dist*.00033);
+outgoingLight=mix(outgoingLight,vec3(.151,.151,.161)+vec3(.27,.19,.14)*pow(max(dot(-viewDir,key),0.),9.),haze);
 `

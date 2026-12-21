@@ -11,14 +11,29 @@ s.cycles.max_bounces=4
 s.cycles.use_denoising=True
 s.world=bpy.data.worlds.new('Cold sky')
 s.world.use_nodes=True
-s.world.node_tree.nodes['Background'].inputs[0].default_value=(.175,.213,.318,1)
+# The source disc is at (2455,1090) from bottom left. Split direct
+# sunlight into the analytic key, limiting the World to sky radiance.
+tree=s.world.node_tree
+sky=tree.nodes.new('ShaderNodeTexEnvironment')
+sky.image=bpy.data.images.load(str(out/'sky/syferfontein_6d_clear_puresky_4k.hdr'))
+rot=tree.nodes.new('ShaderNodeVectorRotate')
+rot.inputs['Angle'].default_value=-(2*pi*(2455.5/4096-.5)+np.arctan2(.57,.82))
+tree.links.new(tree.nodes.new('ShaderNodeTexCoord').outputs['Generated'],rot.inputs['Vector'])
+tree.links.new(rot.outputs[0],sky.inputs[0])
+cap=tree.nodes.new('ShaderNodeVectorMath')
+cap.operation='MINIMUM'
+cap.inputs[1].default_value=(1.7,1.38,1.24)
+tree.links.new(sky.outputs[0],cap.inputs[0])
+bg=tree.nodes['Background']
+tree.links.new(cap.outputs[0],bg.inputs[0])
+bg.inputs[1].default_value=.73
 sun=bpy.data.lights.new('Dawn','SUN')
-sun.energy=11
+sun.energy=12.5
 sun.color=(1,.565,.238)
-sun.angle=.019
+sun.angle=.012
 o=bpy.data.objects.new('Key',sun)
 s.collection.objects.link(o)
-o.rotation_euler=Vector((-.64,-.82,-.23)).to_track_quat('-Z','Y').to_euler()
+o.rotation_euler=Vector((-.82,-.57,-.102)).to_track_quat('-Z','Y').to_euler()
 
 def noise(x,z,n):
  a=np.random.default_rng(n).normal(size=(256,256))
@@ -49,7 +64,43 @@ def land(x,z):
  crest=exp(-((z-302)/47)**2-(x/42)**2)
  h-=crest*(.84*dunes+6*noise(x,z,132))
  h+=crest*(.15*x+1.6*cos(x*.17))
- return h,rock
+ # Fault blocks cut by oblique gullies. A sharp asymmetric cross section
+ # forms a steep scarp facing the valley and a long dip slope behind it.
+ def ramp(v): return np.clip(v,0,1)
+ cut=noise(x,z,17)*3+noise(x,z,7)*1.6+noise(x,z,3)*.8
+ fault=x+.27*z+noise(x,z,90)*17+cut
+ ribs=abs(noise(fault,z*.34,13))
+ crestline=abs(q)+.21*z+noise(x,z,78)*14+cut-132
+ belt=np.maximum(0,np.minimum(1+crestline/31,1-crestline/105))
+ high=np.maximum(0,1-abs(z-213)/99)
+ west=ramp(-x/60)
+ # Strata exposed on the left, a closer broken buttress to starboard.
+ mass=belt*(west*(49+16*sin(z*.024)+11*noise(x,z,44))+
+            (1-west)*(119*high+29*ramp((-z-260)/200)))
+ mass+=ramp((a-165)/90+(-z-585)/180)*(28+20*noise(x,z,102)+9*noise(x,z,32))
+ mass+=ramp((-z-480)/145)*ramp((-x+120)/240)*34
+ # Tie the stone bridge into abutments well outside the flight corridor.
+ for edge,peak in [(-57,42),(133,50)]:
+  mass+=peak*ramp(1-abs(x-edge+.27*(z+135)+cut)/51-abs(z+135)/73)
+ mask=ramp(mass/16)
+ spine=mass-mask*(12*np.minimum(1.6,ribs)+abs(cut)*.81)
+ plane=h+spine+.16*x-.075*z
+ ledge=2.35*np.arctan(3.9*sin(plane*.36+.13*cut))
+ h+=mask*(spine+ledge+cut*.42)
+ rock=np.maximum(rock,mask)
+ # Notches in the eastern wall expose selected dune crests to dawn.
+ channel=z+x*(.57/.82)
+ windows=np.minimum(abs(channel-64),abs(channel+234))
+ h-=ramp((x-53)/35)*ramp((68-windows)/21)*np.maximum(0,h-.081*x+2)
+ # Keep the saddle behind the bridge open and stretch distant beds
+ # across the skyline. Eroded spurs step down into the valley.
+ far=ramp((-z-220)/195)
+ saddle=exp(-((x-64)/232)**2)*far
+ h=h*(1-.29*far-.41*saddle)
+ spur=ramp(1-abs(x+.49*z+46+cut*.6)/53)*ramp(1-abs(z-137)/165)
+ h+=spur*(29+4*noise(x,z,15)+2.4*ledge)
+ rock=np.maximum(rock,ramp(spur*3))
+ return np.minimum(h,193),rock
 
 # Packed vertices (X,Y,Z,rock fraction). Arch follows a corrugated elliptical centreline.
 t=np.linspace(-900,900,769)
@@ -73,6 +124,7 @@ placements=[]
 rng=np.random.default_rng(23)
 def outcrop(x,z,width,angle,burial):
  scale=width/8.279
+ if width>20: scale*=.62
  sy=scale*rng.uniform(.84,1.15)
  sz=scale*rng.uniform(1.1,1.65)
  y=(20 if z>250 else 0)+float(land(np.array(float(x)),np.array(float(z)))[0])-burial*sy
@@ -104,16 +156,18 @@ for cx,cy,cz,angle,sx,sy,sz in placements:
  u,w,e=coords.T*np.array([sx,-sz,sy])[:,None]
  col=np.rint((cx+u*cos(angle)+w*sin(angle)+900)*768/1800).astype(int)
  row=np.rint((cz+w*cos(angle)-u*sin(angle)+900)*768/1800).astype(int)
- np.maximum.at(foot,(row,col),cy+e-min(4.8,.94*sy))
+ np.maximum.at(foot,(row,col),cy+e-min(2.7,.75*sy))
 for i in range(18):
- foot=np.maximum.reduce([foot,*[np.roll(foot,d,axis)-2.12 for d in [-1,1] for axis in [0,1]]])
+ foot=np.maximum.reduce([foot,*[np.roll(foot,d,axis)-1.83 for d in [-1,1] for axis in [0,1]]])
 foot+=.54*noise(x,z,3)
 k=np.maximum(k,np.clip((foot-h+1)*.38,0,1))
 h=np.maximum(h,foot)
 ground=np.stack([x,h,z,k],-1)
 u,v=np.meshgrid(np.linspace(0,2*pi,97),np.linspace(-.32,pi+.32,241))
 r=11+3*sin(5*v+.5)+1.6*sin(13*v)+noise(19*cos(u),115*v,5)+.83*noise(22*sin(u),91*v,2)+.52*noise(28*cos(u),82*v,1)
-r+=16*np.clip(1-2.2*sin(v),0,1)
+r+=20*np.clip(1-1.9*sin(v),0,1)
+r+=1.45*np.arctan(3*sin(19*v+1.6*sin(u)))+3*cos(3*v)
+r+=np.maximum(0,cos(u))*(8*sin(v)**8+5*sin(v*7))
 arch=np.stack([37+(86+r*cos(u))*cos(v),2+(51+r*cos(u))*sin(v),-135+r*sin(u)+8*sin(3*v),u*0+1],-1)
 np.concatenate([a.reshape(-1,4) for a in [ground,arch]]).astype('<f4').tofile(out/'basin.bin')
 
@@ -157,6 +211,7 @@ for name,a,size in [('sand',ground,1536),('bridge',arch,512)]:
 for ob,size in [(sand,1536),(bridge,512)]:
  rgb=bake(ob,size,size,16,4)
  print(ob.name,rgb.mean(),rgb.max(),flush=True)
+ assert rgb.max()<6, 'Atlas overflow'
  np.save('/tmp/ferro-'+ob.name+'.npy',rgb)
  np.round(np.sqrt(np.clip(rgb/6,0,1))*255).astype('u1').tofile(out/(ob.name+'.bin'))
 
@@ -207,7 +262,7 @@ cam.panorama_type='EQUIRECTANGULAR'
 o=bpy.data.objects.new('Sky',cam)
 s.collection.objects.link(o)
 s.camera=o
-o.location=(0,-302,land(np.array(0.),np.array(302.))[0]+10)
+o.location=(0,-317,land(np.array(0.),np.array(317.))[0]+10)
 o.rotation_euler=(pi/2,0,0)
 s.render.resolution_percentage=100
 s.render.resolution_x,s.render.resolution_y=512,256

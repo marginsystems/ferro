@@ -23,7 +23,7 @@ function resize() {
 }
 resize()
 addEventListener('resize', resize)
-const key = new T.DirectionalLight(new T.Color(1, 0.565, 0.238), 11)
+const key = new T.DirectionalLight(new T.Color(1, 0.565, 0.238), 12.5)
 key.castShadow = true
 key.shadow.mapSize.set(4096, 4096)
 Object.assign(key.shadow.camera, {
@@ -32,11 +32,11 @@ Object.assign(key.shadow.camera, {
   top: 108,
   bottom: -108,
   near: 0.1,
-  far: 360,
+  far: 980,
 })
 key.shadow.camera.updateProjectionMatrix()
 key.shadow.normalBias = 0.07
-key.shadow.bias = -0.00012
+key.shadow.bias = -0.000042
 key.shadow.radius = 2
 scene.add(key, key.target)
 const ship = new T.Group(),
@@ -99,6 +99,7 @@ let skim,
   running,
   drag = false,
   paused = false,
+  illuminate,
   archTree,
   planet
 const body = new T.Sphere(p, 4.1)
@@ -243,8 +244,9 @@ function draw(now) {
     }
   ship.rotation.set(pitch, yaw, roll, 'YXZ')
   key.target.position.copy(p)
-  key.position.copy(p).addScaledVector(sun, 166)
+  key.position.copy(p).addScaledVector(sun, 710)
   for (const jet of jets) jet.scale.z = 5.3 + v.length() * 0.055
+  illuminate(v.length())
   follow()
   info.textContent =
     Math.round(v.length()) +
@@ -256,6 +258,7 @@ function draw(now) {
 }
 async function boot() {
   const world = await create(scene, ship)
+  illuminate = world.illuminate
   planet = world.planet
   archTree = new Octree().fromGraphNode(world.arch)
   reset()

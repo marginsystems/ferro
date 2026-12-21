@@ -7,12 +7,13 @@ import basin from './basin.bin'
 import sand from './sand.bin'
 import bridge from './bridge.bin'
 import probes from './field.bin'
+import panorama from './sky/syferfontein_6d_clear_puresky_4k.hdr'
 import sky from './sky.hdr'
 import model from './kestrel.glb'
 
 const data = new Float32Array(basin.buffer),
   N = 769
-export const sun = new T.Vector3(0.64, 0.23, -0.82).normalize()
+export const sun = new T.Vector3(0.82, 0.102, -0.57).normalize()
 export function height(x, z) {
   const u = T.MathUtils.clamp(((x + 900) * 768) / 1800, 0, 767.999)
   const v = T.MathUtils.clamp(((z + 900) * 768) / 1800, 0, 767.999)
@@ -116,24 +117,40 @@ function surface(cols, rows, start, bytes, size, stone, pos, maps) {
 }
 
 function firmament(stone) {
+  const { data, width, height, type } = new HDRLoader().parse(panorama.buffer)
+  if (width !== 4096 || height !== 2048) throw Error('Expected a 4K sky')
+  const dome = new T.DataTexture(data, width, height, T.RGBAFormat, type)
+  dome.flipY = true
+  dome.wrapS = T.RepeatWrapping
+  dome.magFilter = dome.minFilter = T.LinearFilter
+  dome.needsUpdate = true
+  const yaw = 2 * Math.PI * (2455.5 / width - 0.5) - Math.atan2(sun.z, sun.x)
   return new T.Mesh(
     new T.SphereGeometry(3800, 64, 32),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { stone: { value: stone }, key: { value: sun } },
+      uniforms: {
+        stone: { value: stone },
+        key: { value: sun },
+        panorama: { value: dome },
+        skyYaw: { value: yaw },
+      },
       vertexShader: `varying vec3 ray;
    void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec3 ray;
-   uniform vec3 key;uniform sampler2D stone;
-   float f(vec2 p){return texture2D(stone,p+.5).r-.5;}
+   uniform vec3 key;uniform sampler2D stone,panorama;uniform float skyYaw;
+   float f(vec2 p){return texture2D(stone,p+.5,1.1).r-.5;}
    void main(){
     vec3 d=normalize(ray);
-    float glow=pow(max(0.,dot(d,key)),12.);
-    vec3 c=vec3(.004,.005,.009)+vec3(.102,.079,.084)*exp(-max(0.,d.y)*30.)+
-     glow*glow*vec3(1.,.65,.48)*.072;
+    vec2 uv=vec2(.5+(atan(d.z,d.x)+skyYaw)/6.2831853,.5+asin(clamp(d.y,-1.,1.))/3.14159265);
+    vec3 skyLight=texture2D(panorama,uv).rgb;
+    // A deep, cool exposure for the blue sky. Preserve the photographic aureole.
+    float warmth=smoothstep(.39,1.22,skyLight.r/max(.001,skyLight.b));
+    vec3 c=skyLight*mix(vec3(.022,.017,.021),vec3(.061,.045,.053),warmth);
+    c*=.16+.84*pow(max(dot(key,d),0.),6.);
     vec3 center=normalize(vec3(-.61,-.115,-1.));
-    vec3 pole=normalize(vec3(.104,1.,-.484));
+    vec3 pole=normalize(vec3(.06,1.,.225));
     float t=dot(center,d);
     float radius=.405;
     float disc=radius*radius+t*t-1.;
@@ -145,12 +162,14 @@ function firmament(stone) {
      float v=h+.21*f(p*1.19)+.023*f(p*vec2(2.,5.))+.007*f(p*9.);
      float cloud=.425+.31*sin(v*20.+1.2)+.14*sin(v*117.)+.62*f(vec2(p.x*.33,v*5.))+.13*sin(v*330.);
      vec3 band=mix(vec3(.036,.20,.246),vec3(.84,.74,.53),smoothstep(.13,1.1,cloud));
-     c=band*(.34+1.17*max(0.,dot(n,key)))+vec3(.14,.44,.64)*pow(clamp(1.-dot(n,-d),0.,1.),4.);
+     c=.53*c+smoothstep(-.095,.16,d.y)*band*(.34+1.17*max(0.,dot(n,key)))+vec3(.14,.44,.64)*pow(clamp(1.-dot(n,-d),0.,1.),4.);
     }
-    float ring=dot(center,pole)/max(.0001,dot(d,pole));
+    float ring=dot(center,pole)/min(-.0001,dot(d,pole));
     float r=length(d*ring-center)/radius;
-    if(ring>0.&&(!hit||ring<t-sqrt(max(0.,disc)))&&r>1.075&&r<1.39){
-     c=mix(c,vec3(.81,.75,.71),(.032+.38*exp(-pow(abs(r-1.165)*95.,2.))+.29*exp(-pow(abs(r-1.205)*130.,2.)))*(1.-smoothstep(1.23,1.39,r)));
+    float width=clamp(fwidth(r),.008,.16);
+    if(ring>0.&&(!hit||ring<t-sqrt(max(0.,disc)))&&r>1.12&&r<3.12){
+     float lanes=exp(-pow(abs(r-2.74)/(.019+width),2.))+.36*exp(-pow(abs(r-2.65)/(.03+width),2.));
+     c=mix(c,vec3(.81,.75,.71),.39*lanes*.026/(.019+width)+.025*smoothstep(2.41,2.71,r)*(1.-smoothstep(2.76,3.12,r)));
     }
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
@@ -205,9 +224,11 @@ function finish(m) {
    vec4 a=texture(directionVolume,coord), b=texture(lightVolume,coord);
    float facing=max(0.,dot(inverseTransformDirection(normal,viewMatrix),a.rgb));
    vec3 tint=b.rgb/max(.015,dot(b.rgb,vec3(.2126,.7152,.0722)));
-   vec3 diffuseProbe=vec3(b.a)+tint*facing*a.a*.24;
+   vec3 diffuseProbe=vec3(b.a)+tint*facing*a.a*.16;
    reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*.36+material.diffuseColor*diffuseProbe;
-   reflectedLight.directDiffuse*=.76;
+   float sunlit=smoothstep(.12,1.55,a.a);
+   reflectedLight.directDiffuse*=mix(.16,.80,sunlit);
+   reflectedLight.directSpecular*=mix(.21,1.,sunlit);
   `
       )
   }
@@ -219,6 +240,14 @@ export async function create(scene, craft) {
     new GLTFLoader().parseAsync(model.buffer, ''),
     geology(scene, finish),
   ])
+  const exhaustA = new T.Vector3(),
+    exhaustB = new T.Vector3()
+  const exhaustPower = { value: 0 }
+  Object.assign(maps, {
+    exhaustA: { value: exhaustA },
+    exhaustB: { value: exhaustB },
+    exhaustPower,
+  })
   stone.wrapS = stone.wrapT = T.RepeatWrapping
   stone.anisotropy = 16
   const hdr = new HDRLoader().parse(sky.buffer)
@@ -234,6 +263,8 @@ export async function create(scene, craft) {
   env.flipY = true
   env.needsUpdate = true
   scene.environment = env
+  // The Cycles panorama looks down -Z at u=.5. Three samples +X there.
+  scene.environmentRotation.y = Math.PI / 2
   glb.scene.traverse((o) => {
     if (o.isMesh) {
       o.receiveShadow = o.castShadow = true
@@ -276,5 +307,13 @@ export async function create(scene, craft) {
         ridge.scale.set(x ? -1 : 1, 1, z ? -1 : 1)
         scene.add(ridge)
       }
-  return { planet, arch }
+  return {
+    planet,
+    arch,
+    illuminate(speed) {
+      craft.localToWorld(exhaustA.set(-3.04, -0.46, 3.1))
+      craft.localToWorld(exhaustB.set(3.04, -0.46, 3.1))
+      exhaustPower.value = 1.1 + speed * 0.035
+    },
+  }
 }
