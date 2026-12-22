@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "pivot": [3.04, 0.81, 0.65],
+  "axis": [0,0,1],
+  "span": 2.27,
+  "nozzle": 0.73,
+  "radius": 0.39,
+  "fold": 1.89,
+  "open": 0.12,
+  "strokeSeconds": 0.74,
+  "hullYawInertia": 15200,
+  "armKg": 74,
+  "tipKg": 48,
+  "jetNewtons": 5900
+}

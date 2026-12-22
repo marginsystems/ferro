@@ -1,3 +1,4 @@
+import { attachArms } from './vector/arms.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -319,6 +320,7 @@ export async function create(scene, craft) {
     }
   })
   craft.add(glb.scene)
+  const articulate = await attachArms(craft, finish)
   const planet = firmament(stone)
   planet.renderOrder = 2
   const ground = surface(N, N, 0, sand, 1536, stone, craft.position, maps)
@@ -357,7 +359,8 @@ export async function create(scene, craft) {
   return {
     planet,
     arch,
-    illuminate(speed) {
+    illuminate(speed, steering) {
+      articulate(steering)
       craft.localToWorld(exhaustA.set(-3.04, -0.46, 3.1))
       craft.localToWorld(exhaustB.set(3.04, -0.46, 3.1))
       exhaustPower.value = 1.1 + speed * 0.035

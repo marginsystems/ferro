@@ -4,7 +4,7 @@
 
 ![Flight above the Nysa IV basin](cover.jpg)
 
-Press **W** to launch. Bank with A / D and use the up and down arrows to climb or dive. W / S change cruise speed, Shift boosts. Drag to orbit, scroll to zoom and press C to recenter. P pauses, R returns to the crest and H hides controls. Use a desktop keyboard and mouse. This free-flight preview stops before the Transfer.
+Press **W** to launch. Bank with A / D and use the up and down arrows to climb or dive. W / S change cruise speed. Space deploys the steering jets for tight turns. Tap Space again to fold them and hold Shift to boost. Drag to orbit, scroll to zoom and press C to recenter. P pauses, R returns to the crest and H hides controls. Use a desktop keyboard and mouse. This free-flight preview stops before the Transfer.
 
 See the [flight notes and asset credits](flight/README.md) for the rendering and flight model.
 

@@ -2,7 +2,9 @@
 
 Compare the default camera at 1440 × 810 with [the approved frame](../concepts/Ferro-02-Nysa-IV.png). The Kestrel spans about 7.7 m. Chase distance starts at 21.8 m. The planet and its rings are an celestial layer over a photographic HDR sky, the near basin and arch are triangle meshes. Distant relief repeats a decimated, mirrored basin beyond the flight boundary.
 
-W launches from a frozen preview. W and S adjust cruise speed from 12 to 82 m/s. Shift commands 115 m/s. A and D bank, up and down arrows pitch. Flight assistance commands acceleration toward the requested velocity under 1.6 m/s² gravity. Automatic clearance uses a short terrain lookahead. The controller levels off after you climb out, resumes skimming on low dives and turns back at the survey boundary. Terrain clearance, speed limits, the ceiling and an enclosing collision sphere at the arch are gameplay assists. This is a kinematic attitude controller with integrated translation. It does not simulate propellant, lift or individual thruster torques.
+W launches from a frozen preview. W and S adjust cruise speed from 12 to 82 m/s. Shift commands 115 m/s. A and D bank, up and down arrows pitch. Flight assistance commands acceleration toward the requested velocity under 1.6 m/s² gravity. Automatic clearance uses a short terrain lookahead. The controller levels off after you climb out, resumes skimming on low dives and turns back at the survey boundary. Terrain clearance, speed limits, the ceiling and an enclosing collision sphere at the arch are gameplay assists. This is a kinematic attitude controller with integrated translation. Space toggles the vector arms, even before launch. Two opposed jets accelerate yaw while banking. Allow 0.74 s for the sweep. Vector mode limits the speed command to 42 m/s, including when Shift is held. Fold to restore the selected throttle. Holding Shift in cruise partially spreads the arms for symmetric boost.
+
+The flight computer integrates additional yaw momentum from the jet couple, 2 × lateral reach × differential force, about the local vertical with assisted attitude compensation. Estimated inertia uses a 15,200 kg m² hull, two 74 kg hollow beams and 48 kg tip units with 5.9 kN available per side. These are design estimates. Boost maps common thrust to a speed request. Propellant consumption, aerodynamic lift and full six-axis dynamics are outside this model. The arch and ground use conservative nozzle spheres with the same hinge pose as rendering. The spars themselves have no separate colliders.
 
 ## Asset workflow
 
@@ -10,6 +12,9 @@ From the repo root with Node 22+, Blender 4.4.3 and uv installed, after npm ci, 
 
     uv run --with numpy --with pillow flight/maps.py
     node flight/ship.mjs
+    uv run --with cadquery==2.8.0 python flight/vector/cad.py
+    blender -b --factory-startup -t 1 --python-exit-code 1 -P flight/vector/export.py
+    node flight/vector/test.mjs
     blender -b --factory-startup -t 1 --python-exit-code 1 --python flight/bake.py
     npm run build
     node flight.test.cjs
@@ -43,3 +48,8 @@ Poly Haven [CC0 assets](https://polyhaven.com/license) are distributed separatel
 Mesh dimensions above are measured from glTF vertex bounds in XYZ. Provider dimensions in the manifests can differ. The 60 instances are scaled to fictional formations up to 132 m wide and grouped into 23 spatial batches before culling. Slopes can fully cover some debris. The arch and distant terrain are authored geometry.
 
 All six surface and model sets include 2048² sRGB albedo, linear OpenGL normals and packed occlusion, roughness and metalness data. Sand and rock are dielectric. The terrain uses the red and green channels for cavity detail and surface roughness. Large-scale elevations come from the authored terrain and registered cliff geometry. The procedural Kestrel, basin design, lighting and flight code are original to Ferro. Three.js and its addons are MIT licensed.
+
+
+### Vector hardware
+
+`flight/vector/rig.json` defines the right pivot in ship metres, hinge limits in radians, actuator timing, nozzle locations and load assumptions. Mirror across X for port. CadQuery builds the fork, pin, rotating spar and double-ended jet, exports STEP and STL to the ignored build folder and checks rotor-to-mount distance at 13 angles. Mating and welded details inside each group are intentionally overlapping. Blender keeps the group origins on the shaft, applies the millimetre conversion and projects UVs for Kestrel's five shared finishes. The GLB test reads the titanium exit ring vertices and checks registration along both arcs. Moving parts use the existing Cycles probe field, live shadows and jet lights. A hardware-only change requires no terrain rebake.

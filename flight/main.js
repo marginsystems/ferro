@@ -1,3 +1,5 @@
+import { Steering } from './vector/drive.mjs'
+import rig from './vector/rig.json'
 import * as T from 'three'
 import { Octree } from 'three/addons/math/Octree.js'
 import { height, sun, create } from './world.js'
@@ -103,7 +105,12 @@ let skim,
   archTree,
   planet
 const body = new T.Sphere(p, 4.1)
+const steering = new Steering()
+const rotation = new T.Euler()
+const tip = new T.Sphere(new V(), Math.hypot(rig.radius, rig.nozzle))
+const mode = document.querySelector('#mode')
 function reset() {
+  steering.reset()
   p.set(0, height(0, 317) + 3.6, 317)
   v.setScalar(0)
   yaw = pitch = roll = speed = look = lift = 0
@@ -115,6 +122,11 @@ function reset() {
 }
 function input(e) {
   if (e.altKey || e.metaKey || e.ctrlKey || e.target.tagName === 'A') return
+  if (e.code === 'Space') {
+    e.preventDefault()
+    if (!e.repeat && !paused) steering.enabled = !steering.enabled
+    return
+  }
   if (e.code.startsWith('Arrow')) e.preventDefault()
   if (e.repeat) return
   if (e.code === 'KeyR') return reset()
@@ -144,6 +156,13 @@ function suspend() {
   }
 }
 const axis = (...codes) => Number(codes.some((k) => held.has(k)))
+function resolveArch(collider) {
+  const hit = archTree.sphereIntersect(collider)
+  if (!hit) return
+  p.addScaledVector(hit.normal, hit.depth)
+  v.addScaledVector(hit.normal, -1.3 * Math.min(v.dot(hit.normal), 0))
+  speed = Math.max(12, speed * 0.95)
+}
 function step(dt) {
   const turn = axis('KeyA', 'ArrowLeft') - axis('KeyD', 'ArrowRight')
   const climb = axis('ArrowUp') - axis('ArrowDown')
@@ -151,9 +170,11 @@ function step(dt) {
   if (climb < 0 && p.y - height(p.x, p.z) < 9) skim = true
   roll = damp(roll, turn * 0.87, 5, dt)
   pitch = damp(pitch, climb * 0.78, 4.8, dt)
-  yaw += roll * 1.32 * dt
+  const boost = axis('ShiftLeft', 'ShiftRight')
+  steering.step(dt, roll / 0.87, boost)
+  yaw += (roll * 1.32 + steering.rate) * dt
   speed = clamp(speed + dt * (axis('KeyW') * 31 - axis('KeyS') * 49), 12, 82)
-  const thrust = axis('ShiftLeft', 'ShiftRight') ? 115 : speed
+  const thrust = steering.target(speed, boost)
   cmd
     .set(
       -Math.sin(yaw) * Math.cos(pitch),
@@ -185,13 +206,21 @@ function step(dt) {
     p.y = 210
     v.y = Math.min(0, v.y)
   }
-  if (Math.abs(p.z + 135) < 46 && Math.abs(p.x - 40) < 127) {
-    const hit = archTree.sphereIntersect(body)
-    if (hit) {
-      p.addScaledVector(hit.normal, hit.depth)
-      v.addScaledVector(hit.normal, -1.3 * Math.min(v.dot(hit.normal), 0))
-      speed = Math.max(12, speed * 0.95)
+  const nearArch = Math.abs(p.z + 135) < 52 && Math.abs(p.x - 40) < 134
+  if (nearArch) resolveArch(body)
+  rotation.set(pitch, yaw, roll, 'YXZ')
+  for (const side of [-1, 1]) {
+    const c = tip.center
+      .set(side * steering.x, steering.y, rig.pivot[2])
+      .applyEuler(rotation)
+      .add(p)
+    const overlap = height(c.x, c.z) + tip.radius - c.y
+    if (overlap > 0) {
+      p.y += overlap
+      c.y += overlap
+      v.y = Math.max(0, v.y)
     }
+    if (nearArch) resolveArch(tip)
   }
   if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 690) {
     const delta = Math.atan2(p.x, p.z) - yaw
@@ -217,7 +246,7 @@ function follow() {
     Math.sin(angle),
     Math.cos(yaw + look) * Math.cos(angle)
   )
-  let distance = zoom
+  let distance = zoom * (1 - 0.115 * steering.authority)
   if (Math.abs(p.z + 135) < zoom + 50) {
     const hit = archTree.rayIntersect(ray.set(p, arm))
     if (hit) distance = Math.min(distance, Math.max(1, hit.distance - 0.65))
@@ -230,13 +259,14 @@ function follow() {
     }
   }
   camera.position.copy(p).addScaledVector(arm, distance)
-  camera.rotation.set(-angle + 0.246, yaw + look, roll * 0.17, 'YXZ')
+  camera.rotation.set(-angle + 0.222 - 0.082 * roll * roll, yaw + look, roll * 0.17, 'YXZ')
   planet.position.copy(camera.position)
 }
 let last
 function draw(now) {
   let dt = Math.min(0.1, (now - last) / 1000)
   last = now
+  if (!running) steering.step(dt, 0)
   if (running && !paused)
     while (dt > 0) {
       step(Math.min(dt, 1 / 120))
@@ -246,7 +276,16 @@ function draw(now) {
   key.target.position.copy(p)
   key.position.copy(p).addScaledVector(sun, 710)
   for (const jet of jets) jet.scale.z = 5.3 + v.length() * 0.055
-  illuminate(v.length())
+  illuminate(v.length(), steering)
+  mode.textContent = steering.enabled
+    ? steering.travel === 1
+      ? 'VECTOR · TIGHT TURN'
+      : 'DEPLOYING'
+    : steering.boost > 0
+      ? 'BOOST'
+      : steering.travel === 0
+        ? 'CRUISE'
+        : 'FOLDING'
   follow()
   info.textContent =
     Math.round(v.length()) +
