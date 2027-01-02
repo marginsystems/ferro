@@ -8,13 +8,14 @@ import {makeWorld,grains} from './world.js'
 const $=id=>document.getElementById(id)
 async function start(){
  if(!navigator.gpu)throw Error('Enable WebGPU and hardware acceleration in desktop Chrome.')
- const renderer=new T.WebGPURenderer({antialias:true,samples:4})
+ const renderer=new T.WebGPURenderer({antialias:false})
  await renderer.init()
  if(!renderer.backend.isWebGPUBackend)throw Error('This experiment needs a WebGPU adapter.')
  renderer.toneMapping=T.ACESFilmicToneMapping
  renderer.toneMappingExposure=.86
  const el=renderer.domElement
  document.body.prepend(el)
+ const fieldEl=$('field'),modeEl=$('mode'),readoutEl=$('readout'),loadingEl=$('loading')
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.032,600)
  const controls=new OrbitControls(cam,el)
  controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=.11
@@ -39,8 +40,9 @@ async function start(){
  const focal=uniform(2.5)
  const beauty=dof(scenePass.getTextureNode('output'),scenePass.getViewZNode(),focal,1.05,3.3)
  pipeline.outputNode=beauty.add(bloom(beauty,.075,.4,1.3))
- let mutual=true,time=0,on=true,paused=false,close=false,gap=.5
+ let mutual=true,time=0,on=true,paused=false,close=false,gap=.5,lastReadout='',loaded=false
  const focus=new T.Vector2()
+ const followScratch=new T.Vector3(),offsetScratch=new T.Vector3()
  function move(e){
   // Map the viewport to the basin even when the horizon fills the frame.
   const a=controls.getAzimuthalAngle(),x=(e.clientX/innerWidth-.5)*5,z=(e.clientY/innerHeight-.5)*4
@@ -48,9 +50,9 @@ async function start(){
  }
  el.addEventListener('pointermove',e=>{if(!e.buttons)move(e)})
  el.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")move(e)})
- function toggle(){on=!on;$('field').textContent=on?'Field on':'Field off'}
- $('field').onclick=toggle
- function reset(){frame();on=true;paused=false;close=false;focus.set(0,0);time=0;gap=.5;sim.drive.value.set(0,2,0,.004);renderer.compute(sim.seed);$('field').textContent='Field on'}
+ function toggle(){on=!on;fieldEl.textContent=on?'Field on':'Field off'}
+ fieldEl.onclick=toggle
+ function reset(){frame();on=true;paused=false;close=false;focus.set(0,0);time=0;gap=.5;sim.drive.value.set(0,2,0,.004);renderer.compute(sim.seed);fieldEl.textContent='Field on'}
  window.addEventListener('keydown',e=>{
   if(e.repeat)return
   if(e.code==='Space'){e.preventDefault();toggle()}
@@ -58,7 +60,7 @@ async function start(){
   if(e.code==='KeyE')gap=Math.min(2,gap+.1)
   if(e.code==='KeyI'){
    mutual=!mutual
-   $('mode').textContent=mutual?'Mutual induction':'Source only'
+   modeEl.textContent=mutual?'Mutual induction':'Source only'
    reset()
   }
   if(e.code==='KeyP')paused=!paused
@@ -67,6 +69,7 @@ async function start(){
   if(e.code==='KeyR')reset()
  })
  renderer.compute(sim.seed)
+ const rMin=radius+.05,rMinSq=rMin*rMin
  function animate(){
   controls.update()
   const d=sim.drive.value
@@ -77,22 +80,30 @@ async function start(){
    time+=step
   }
   sphere.position.set(d.x,d.y,d.z)
-  {
-   const follow=new T.Vector3(d.x,.27,d.z).sub(controls.target)
-   cam.position.add(follow)
-   controls.target.add(follow)
-  }
-  const offset=cam.position.clone().sub(sphere.position)
-  if(offset.length()<radius+.05){
-   if(offset.lengthSq()<1e-9)offset.set(0,0,1)
-   cam.position.copy(sphere.position).add(offset.setLength(radius+.05))
+  followScratch.set(d.x,.27,d.z).sub(controls.target)
+  cam.position.add(followScratch)
+  controls.target.add(followScratch)
+  offsetScratch.copy(cam.position).sub(sphere.position)
+  const distSq=offsetScratch.lengthSq()
+  if(distSq<rMinSq){
+   if(distSq<1e-9)offsetScratch.set(0,0,1)
+   cam.position.copy(sphere.position).add(offsetScratch.setLength(rMin))
    cam.lookAt(controls.target)
   }
-  $('readout').textContent=(paused?'Paused   /   ':'')+(time*1000).toFixed(2)+' ms   /   '+(d.y-radius).toFixed(2)+' mm gap'
+  const nextReadout=(paused?'Paused   /   ':'')+(time*1000).toFixed(2)+' ms   /   '+(d.y-radius).toFixed(2)+' mm gap'
+  if(nextReadout!==lastReadout)readoutEl.textContent=lastReadout=nextReadout
   focal.value=controls.getDistance()-(close ? .39 : .42)
   pipeline.render()
-  $('loading').hidden=true
+  if(!loaded){loadingEl.hidden=true;loaded=true}
  }
- renderer.setAnimationLoop(animate)
+ document.addEventListener('visibilitychange',()=>{
+  renderer.setAnimationLoop(document.hidden?null:animate)
+ })
+ window.addEventListener('pagehide',e=>{
+  if(e.persisted)return
+  renderer.setAnimationLoop(null)
+  renderer.dispose()
+ })
+ if(!document.hidden)renderer.setAnimationLoop(animate)
 }
 start().catch(e=>{console.error(e);$('loading').textContent=e.message})

@@ -6,11 +6,16 @@ import irradiance from './probes.bin'
 import plate from './tray.bin'
 
 // Decode linear radiance before mip filtering.
+const hdrLut=new Uint16Array(256)
+for(let b=0;b<256;b++)hdrLut[b]=T.DataUtils.toHalfFloat((2**(12*b/255)-1)/64)
+const halfOne=T.DataUtils.toHalfFloat(1)
 function hdr(bytes,w,h){
- const data=new Uint16Array(w*h*4)
- for(let i=0;i<w*h;i++){
-  for(let j=0;j<3;j++)data[4*i+j]=T.DataUtils.toHalfFloat((2**(12*bytes[3*i+j]/255)-1)/64)
-  data[4*i+3]=T.DataUtils.toHalfFloat(1)
+ const n=w*h,data=new Uint16Array(n*4)
+ for(let i=0,s=0,d=0;i<n;i++){
+  data[d++]=hdrLut[bytes[s++]]
+  data[d++]=hdrLut[bytes[s++]]
+  data[d++]=hdrLut[bytes[s++]]
+  data[d++]=halfOne
  }
  const tex=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType)
  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter
@@ -54,9 +59,14 @@ export function makeWorld(scene,sim){
  wall.colorNode=radiance(positionWorld.sub(cameraPosition).normalize(),3.2).mul(.089)
  const dome=new T.Mesh(new T.SphereGeometry(80,64,32),wall)
  dome.renderOrder=5
+ dome.updateMatrix();dome.updateMatrixWorld(true)
+ dome.matrixAutoUpdate=dome.matrixWorldAutoUpdate=false
  const tray=new T.MeshBasicNodeMaterial()
  tray.colorNode=texture(hdr(plate,512,512)).rgb.mul(shadow(positionWorld,sim.drive.xyz))
- scene.add(dome,new T.Mesh(new T.PlaneGeometry(40,40).rotateX(-Math.PI/2),tray))
+ const trayMesh=new T.Mesh(new T.PlaneGeometry(40,40).rotateX(-Math.PI/2),tray)
+ trayMesh.updateMatrix();trayMesh.updateMatrixWorld(true)
+ trayMesh.matrixAutoUpdate=trayMesh.matrixWorldAutoUpdate=false
+ scene.add(dome,trayMesh)
 }
 // Brushed pole face, with fine machining lines anchored to the part.
 const finish=wgslFn(`fn finish(p:vec3f,n:vec3f,v:vec3f)->vec4f{
@@ -80,7 +90,7 @@ function assembly(scene,sim){
   const m=new T.MeshBasicNodeMaterial()
   m.colorNode=diffuse(positionWorld,normalWorld).mul(color).add(radiance(v.negate().reflect(normalWorld),roughness).mul(.14))
   const o=new T.Mesh(new T.CylinderGeometry(r,r,height,128),m)
-  o.position.y=y;head.add(o)
+  o.position.y=y;o.updateMatrix();o.matrixAutoUpdate=false;head.add(o)
  }
  part(.64,1.54,.46,vec3(.08,.09,.105),4)
  part(.6,1.8,.09,vec3(.62,.27,.10),3)
@@ -134,6 +144,9 @@ export function grains(scene,sim){
   const spec=radiance(eye.normalize().negate().reflect(n),seed.mul(1.25).add(5.15))
   return vec4(grain(n,lit,occ,seed,spec),face.w)
  })()
- const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;scene.add(mesh)
+ const mesh=new T.Mesh(g,m);mesh.frustumCulled=false
+ mesh.updateMatrix();mesh.updateMatrixWorld(true)
+ mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false
+ scene.add(mesh)
  return assembly(scene,sim)
 }

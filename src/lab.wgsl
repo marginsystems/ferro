@@ -268,7 +268,8 @@ fn noise(p:vec2f)->f32{
 }
 fn coc(z:f32)->f32{return clamp((abs(z-u.view.z)-2.4)*.95,0.,8.)*u.size.y/900.;}
 @fragment fn film(@builtin(position) p:vec4f)->@location(0) vec4f{
- let uv=p.xy/u.size.xy;
+ let invSize=1./u.size.xy;
+ let uv=p.xy*invSize;
  let center=textureSampleLevel(hdr,samp,uv,0.);
  let blur=coc(center.a);
  var sum=center.rgb;var count=1.;
@@ -277,7 +278,7 @@ fn coc(z:f32)->f32{return clamp((abs(z-u.view.z)-2.4)*.95,0.,8.)*u.size.y/900.;}
  for(var i=0;i<80;i++){
  dir=mat2x2f(-.737,.6755,-.6755,-.737)*dir;
  let d=sqrt((f32(i)+.5)/80.)*radius;
- let a=textureSampleLevel(hdr,samp,uv+dir*d/u.size.xy,0.);
+ let a=textureSampleLevel(hdr,samp,uv+dir*d*invSize,0.);
  let weight=select(smoothstep(d-1.,d+1.,coc(a.a)),1.,a.a<center.a+.5);
  sum+=a.rgb*weight;count+=weight;
  }
